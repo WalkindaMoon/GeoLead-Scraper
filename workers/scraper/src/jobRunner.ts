@@ -1,8 +1,9 @@
 import { chromium } from "playwright";
 import { IScrapeJob } from "./models/ScrapeJob";
-import ScrapeResult from "./models/ScrapeResult";
+import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
+import { enrichListing } from "./enrichment/enrichListing";
 
 export async function runJob(job: IScrapeJob): Promise<void> {
   // status was already flipped to 'processing' by the atomic claim in
@@ -51,11 +52,26 @@ export async function runJob(job: IScrapeJob): Promise<void> {
     for (const listing of listings) {
       try {
         const scraped = await scrapeListing(page, listing.href);
+
+        let enrichment: IScrapeResultEnrichment = { attempted: false };
+        if (job.enrichmentRequested && scraped.website) {
+          // enrichListing never throws (see its own doc comment) — a broken
+          // enrichment attempt must never take down the parent scrape job.
+          enrichment = await enrichListing({
+            businessName: scraped.businessName,
+            website: scraped.website,
+          });
+          if (enrichment.attempted) {
+            job.progress.enriched += 1;
+          }
+        }
+
         await ScrapeResult.create({
           job: job._id,
           owner: job.owner,
           source: "maps_scrape",
           ...scraped,
+          enrichment,
         });
         created++;
       } catch (err) {

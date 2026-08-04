@@ -10,7 +10,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Done (untested live — no local Mongo yet) |
 | 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Done (untested live — no local Mongo/Docker on this dev machine yet) |
 | 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Done (untested live — no local Mongo/Docker on this dev machine yet) |
-| 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Not started |
+| 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Done (worker side; the n8n workflow itself still needs to be built on the VPS to match the contract below — untested live) |
 | 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Not started |
 | 6 | Streaming CSV/XLSX export | Not started |
 | 7 | Activity log + customer billing/ledger view | Not started |
@@ -35,6 +35,31 @@ Full design rationale lives in the original plan (kept for reference in project 
 **Paid tier**: pre-flight credit check → worker calls Places API Text Search + Place Details with a restricted `fieldMask` → results written the same way → credits deducted atomically.
 
 n8n's role is scoped to exactly one thing: the AI text-extraction call inside enrichment. It's never on the critical path for core scraping.
+
+### n8n enrichment webhook contract
+
+`workers/scraper/src/enrichment/callN8n.ts` POSTs to `N8N_ENRICHMENT_WEBHOOK_URL` and expects this shape — the actual n8n workflow (Gemini node etc.) still needs to be built on the VPS to match it:
+
+Request body:
+```json
+{
+  "businessName": "Example Cafe",
+  "websiteUrl": "https://example-cafe.co.uk",
+  "pageText": "<stripped homepage + contact/about page text, truncated to 12,000 chars>"
+}
+```
+Header: `X-Shared-Secret: <N8N_ENRICHMENT_SHARED_SECRET>` if that env var is set on the worker (see risk #4 below — the n8n workflow should reject requests missing/mismatching this header once it's wired up).
+
+Expected 200 response body (any other status, a timeout, or a malformed body all degrade to "nothing found," never an error):
+```json
+{
+  "ownerName": "Jane Smith",
+  "ownerEmail": "jane@example-cafe.co.uk",
+  "ownerPhone": "+44 20 7946 0000",
+  "confidence": "medium"
+}
+```
+All fields optional; `confidence` must be `"low"`, `"medium"`, or `"high"` (defaults to `"medium"` if omitted/invalid). The worker only treats the AI result as usable if at least one of `ownerName`/`ownerEmail`/`ownerPhone` is present.
 
 ## Risks
 
