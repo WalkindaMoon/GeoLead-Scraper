@@ -41,36 +41,43 @@ function LoginForm() {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      style={{ maxWidth: 360, margin: "4rem auto", display: "flex", flexDirection: "column", gap: 12 }}
-    >
-      <h1>Log in</h1>
-      <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        Email
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email"
-        />
-      </label>
-      <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        Password
-        <input
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-        />
-      </label>
-      {error && <p style={{ color: "crimson", margin: 0 }}>{error}</p>}
-      <button type="submit" disabled={loading}>
-        {loading ? "Logging in…" : "Log in"}
-      </button>
-    </form>
+    <div className="auth-shell">
+      <div className="auth-card">
+        <div className="auth-logo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no benefit from next/image */}
+          <img src="/logo-mark.svg" alt="" />
+          <span>
+            Geo<span style={{ color: "var(--brand)" }}>Lead</span>
+          </span>
+        </div>
+        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <label className="field">
+            Email
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+            />
+          </label>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+          {error && <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.875rem" }}>{error}</p>}
+          <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: 4 }}>
+            {loading ? "Logging in…" : "Log in"}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 

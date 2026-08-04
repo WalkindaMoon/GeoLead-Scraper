@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Tariff = {
   _id: string;
@@ -16,9 +16,6 @@ const SCRAPE_TYPES: { tier: "free" | "paid"; scrapeType: Tariff["scrapeType"]; l
   { tier: "free", scrapeType: "maps_with_enrichment", label: "Free — Maps scrape + owner enrichment" },
   { tier: "paid", scrapeType: "places_text_search", label: "Paid — Google Places API" },
 ];
-
-const th: CSSProperties = { textAlign: "left", borderBottom: "1px solid #ddd", padding: 8 };
-const td: CSSProperties = { padding: 8, borderBottom: "1px solid #eee" };
 
 export default function AdminPricingPage() {
   const [tariffs, setTariffs] = useState<Record<string, number>>({});
@@ -71,42 +68,46 @@ export default function AdminPricingPage() {
   return (
     <div>
       <h1>Pricing</h1>
-      <p>Credits charged per result. Free-tier rows default to 0 — set above 0 to cap usage.</p>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      <table style={{ width: "100%", borderCollapse: "collapse", maxWidth: 640 }}>
-        <thead>
-          <tr>
-            <th style={th}>Scrape type</th>
-            <th style={th}>Credits / result</th>
-            <th style={th}></th>
-          </tr>
-        </thead>
-        <tbody>
-          {SCRAPE_TYPES.map(({ tier, scrapeType, label }) => {
-            const k = key(tier, scrapeType);
-            return (
-              <tr key={k}>
-                <td style={td}>{label}</td>
-                <td style={td}>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    style={{ width: 90 }}
-                    value={tariffs[k] ?? 0}
-                    onChange={(e) => setTariffs({ ...tariffs, [k]: Number(e.target.value) })}
-                  />
-                </td>
-                <td style={td}>
-                  <button onClick={() => handleSave(tier, scrapeType)} disabled={savingKey === k}>
-                    {savingKey === k ? "Saving…" : "Save"}
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
+        Credits charged per result. Free-tier rows default to 0 — set above 0 to cap usage.
+      </p>
+      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+      <div className="table-wrap" style={{ maxWidth: 640 }}>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Scrape type</th>
+              <th>Credits / result</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {SCRAPE_TYPES.map(({ tier, scrapeType, label }) => {
+              const k = key(tier, scrapeType);
+              return (
+                <tr key={k}>
+                  <td>{label}</td>
+                  <td>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      style={{ width: 90 }}
+                      value={tariffs[k] ?? 0}
+                      onChange={(e) => setTariffs({ ...tariffs, [k]: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td>
+                    <button className="btn btn-secondary btn-sm" onClick={() => handleSave(tier, scrapeType)} disabled={savingKey === k}>
+                      {savingKey === k ? "Saving…" : "Save"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

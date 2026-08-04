@@ -152,16 +152,16 @@ export default function NewJobPage() {
   }
 
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div style={{ maxWidth: 760 }}>
       <h1>New scrape job</h1>
       {creditBalance && (
-        <p style={{ color: "#666" }}>
-          Credits — free: {creditBalance.free}, paid: {creditBalance.paid}
+        <p style={{ color: "var(--text-muted)", marginBottom: 16, marginTop: -8 }}>
+          Credits — <strong>free: {creditBalance.free}</strong>, <strong>paid: {creditBalance.paid}</strong>
         </p>
       )}
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <form onSubmit={handleSubmit} className="card" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         {features?.allowFreeTier && features?.allowPaidTier && (
-          <label>
+          <label className="field">
             Tier
             <select value={tier} onChange={(e) => setTier(e.target.value as "free" | "paid")}>
               <option value="free">Free — Google Maps scrape</option>
@@ -170,9 +170,9 @@ export default function NewJobPage() {
           </label>
         )}
 
-        <div>
-          <label>Search area</label>
-          <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 8 }}>
+        <div className="field">
+          Search area
+          <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 4 }}>
             <input
               type="text"
               placeholder="Type a location, e.g. &quot;Manchester, UK&quot; or a postcode"
@@ -183,19 +183,38 @@ export default function NewJobPage() {
               }}
               style={{ flex: 1 }}
             />
-            <button type="button" onClick={handleLocationSearch} disabled={geocoding}>
+            <button type="button" className="btn btn-secondary" onClick={handleLocationSearch} disabled={geocoding}>
               {geocoding ? "Searching…" : "Search"}
             </button>
           </div>
-          {geocodeError && <p style={{ color: "crimson", marginTop: 0 }}>{geocodeError}</p>}
+          {geocodeError && <p style={{ color: "var(--danger)", margin: 0, fontWeight: 400 }}>{geocodeError}</p>}
           {geocodeResults.length > 0 && (
-            <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", border: "1px solid #ddd" }}>
+            <ul
+              style={{
+                listStyle: "none",
+                padding: 0,
+                margin: "0 0 4px",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-sm)",
+                overflow: "hidden",
+              }}
+            >
               {geocodeResults.map((r, i) => (
                 <li key={i}>
                   <button
                     type="button"
                     onClick={() => pickGeocodeResult(r)}
-                    style={{ display: "block", width: "100%", textAlign: "left", padding: 8 }}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      padding: 10,
+                      border: "none",
+                      background: "var(--surface)",
+                      cursor: "pointer",
+                      fontWeight: 400,
+                      fontSize: "0.875rem",
+                    }}
                   >
                     {r.displayName}
                   </button>
@@ -203,12 +222,14 @@ export default function NewJobPage() {
               ))}
             </ul>
           )}
-          <p style={{ color: "#666", marginTop: 0, fontSize: 13 }}>
+          <p style={{ color: "var(--text-muted)", marginTop: 0, marginBottom: 8, fontSize: 13, fontWeight: 400 }}>
             Or click the map directly to move the pin.
           </p>
-          <MapPicker center={center} radiusMeters={radiusMeters} onChange={setCenter} />
-          <label style={{ display: "block", marginTop: 8 }}>
-            Radius: {(radiusMeters / 1000).toFixed(1)} km
+          <div style={{ borderRadius: "var(--radius)", overflow: "hidden", border: "1px solid var(--border)" }}>
+            <MapPicker center={center} radiusMeters={radiusMeters} onChange={setCenter} />
+          </div>
+          <label className="field" style={{ marginTop: 12, fontWeight: 400 }}>
+            Radius: <strong>{(radiusMeters / 1000).toFixed(1)} km</strong>
             <input
               type="range"
               min={200}
@@ -222,7 +243,7 @@ export default function NewJobPage() {
         </div>
 
         <div style={{ display: "flex", gap: 12 }}>
-          <label style={{ flex: 1 }}>
+          <label className="field" style={{ flex: 1 }}>
             Category
             <select
               value={category}
@@ -240,7 +261,7 @@ export default function NewJobPage() {
               ))}
             </select>
           </label>
-          <label style={{ flex: 1 }}>
+          <label className="field" style={{ flex: 1 }}>
             Sub-category
             <select
               value={subCategory}
@@ -257,32 +278,37 @@ export default function NewJobPage() {
           </label>
         </div>
 
-        <fieldset>
-          <legend>Data fields</legend>
-          {availableFields.map((field) => (
-            <label key={field} style={{ display: "block" }}>
-              <input
-                type="checkbox"
-                checked={selectedFields.includes(field)}
-                onChange={() => toggleField(field)}
-              />{" "}
-              {FIELD_LABELS[field]}
-            </label>
-          ))}
+        <fieldset style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 14 }}>
+          <legend style={{ fontWeight: 600, fontSize: "0.875rem", padding: "0 6px" }}>Data fields</legend>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 20px" }}>
+            {availableFields.map((field) => (
+              <label
+                key={field}
+                style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400, fontSize: "0.875rem" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedFields.includes(field)}
+                  onChange={() => toggleField(field)}
+                />
+                {FIELD_LABELS[field]}
+              </label>
+            ))}
+          </div>
         </fieldset>
 
         {features?.allowOwnerEnrichment && (
-          <label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 400, fontSize: "0.875rem" }}>
             <input
               type="checkbox"
               checked={enrichmentRequested}
               onChange={(e) => setEnrichmentRequested(e.target.checked)}
-            />{" "}
+            />
             Try to find owner contact details (best-effort, AI-assisted — not guaranteed)
           </label>
         )}
 
-        <label>
+        <label className="field" style={{ maxWidth: 220 }}>
           Max results
           <input
             type="number"
@@ -291,12 +317,16 @@ export default function NewJobPage() {
             value={maxResults}
             onChange={(e) => setMaxResults(Number(e.target.value))}
           />
-          {features && <span> (account limit: {features.maxResultsPerJob})</span>}
+          {features && (
+            <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>
+              account limit: {features.maxResultsPerJob}
+            </span>
+          )}
         </label>
 
-        {error && <p style={{ color: "crimson" }}>{error}</p>}
+        {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
 
-        <button type="submit" disabled={submitting}>
+        <button type="submit" className="btn btn-primary" disabled={submitting} style={{ alignSelf: "flex-start" }}>
           {submitting ? "Starting…" : "Start job"}
         </button>
       </form>

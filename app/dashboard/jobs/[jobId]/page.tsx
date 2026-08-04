@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
 type Job = {
   _id: string;
-  tier: string;
+  tier: "free" | "paid";
   status: "pending" | "processing" | "done" | "failed" | "cancelled";
   search: { category: string; subCategory?: string };
   enrichmentRequested: boolean;
@@ -25,9 +25,6 @@ type ResultRow = {
 
 const TERMINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
 const POLL_INTERVAL_MS = 3000;
-
-const th: CSSProperties = { textAlign: "left", borderBottom: "1px solid #ddd", padding: 8 };
-const td: CSSProperties = { padding: 8, borderBottom: "1px solid #eee" };
 
 export default function JobDetailPage() {
   const params = useParams<{ jobId: string }>();
@@ -65,7 +62,7 @@ export default function JobDetailPage() {
     return () => clearInterval(interval);
   }, [load]);
 
-  if (error) return <p style={{ color: "crimson" }}>{error}</p>;
+  if (error) return <p style={{ color: "var(--danger)" }}>{error}</p>;
   if (!job) return <p>Loading…</p>;
 
   return (
@@ -74,57 +71,76 @@ export default function JobDetailPage() {
         {job.search.category}
         {job.search.subCategory ? ` / ${job.search.subCategory}` : ""}
       </h1>
-      <p>
-        Status: <strong>{job.status}</strong>
-      </p>
-      <p>
-        Progress: {job.progress.scanned}/{job.progress.matched} scanned ({job.progress.percent}%)
-      </p>
-      {job.status === "failed" && job.error && (
-        <p style={{ color: "crimson" }}>Error: {job.error.message}</p>
-      )}
+
+      <div className="card" style={{ marginBottom: 20, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <span className={`badge badge-${job.status}`}>{job.status}</span>
+          <span className={`badge badge-${job.tier}`}>{job.tier}</span>
+          <span style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
+            {job.progress.scanned}/{job.progress.matched} scanned ({job.progress.percent}%)
+          </span>
+        </div>
+        {(job.status === "pending" || job.status === "processing") && (
+          <div style={{ height: 6, background: "var(--border)", borderRadius: 999, overflow: "hidden" }}>
+            <div
+              style={{
+                height: "100%",
+                width: `${job.progress.percent}%`,
+                background: "linear-gradient(90deg, var(--brand) 0%, var(--accent) 100%)",
+                transition: "width 0.3s",
+              }}
+            />
+          </div>
+        )}
+        {job.status === "failed" && job.error && (
+          <p style={{ color: "var(--danger)", margin: 0 }}>Error: {job.error.message}</p>
+        )}
+        {job.status === "done" && job.resultCount > 0 && (
+          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+            <a href={`/api/jobs/${job._id}/export?format=csv`} className="btn btn-primary btn-sm">
+              Download CSV
+            </a>
+            <a href={`/api/jobs/${job._id}/export?format=xlsx`} className="btn btn-secondary btn-sm">
+              Download XLSX
+            </a>
+          </div>
+        )}
+      </div>
 
       {results.length > 0 && (
         <>
           <h2>Preview ({job.resultCount} total)</h2>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={th}>Business</th>
-                <th style={th}>Address</th>
-                <th style={th}>Phone</th>
-                <th style={th}>Rating</th>
-                {job.enrichmentRequested && <th style={th}>Owner Contact (Best-Effort)</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {results.map((r) => (
-                <tr key={r._id}>
-                  <td style={td}>{r.businessName}</td>
-                  <td style={td}>{r.address}</td>
-                  <td style={td}>{r.phone}</td>
-                  <td style={td}>{r.rating ?? "-"}</td>
-                  {job.enrichmentRequested && (
-                    <td style={td}>
-                      {r.enrichment?.attempted
-                        ? [r.enrichment.ownerName, r.enrichment.ownerEmail].filter(Boolean).join(" · ") || "—"
-                        : "—"}
-                    </td>
-                  )}
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Address</th>
+                  <th>Phone</th>
+                  <th>Rating</th>
+                  {job.enrichmentRequested && <th>Owner Contact (Best-Effort)</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {results.map((r) => (
+                  <tr key={r._id}>
+                    <td>{r.businessName}</td>
+                    <td>{r.address}</td>
+                    <td>{r.phone}</td>
+                    <td>{r.rating ?? "-"}</td>
+                    {job.enrichmentRequested && (
+                      <td>
+                        {r.enrichment?.attempted
+                          ? [r.enrichment.ownerName, r.enrichment.ownerEmail].filter(Boolean).join(" · ") || "—"
+                          : "—"}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
-      )}
-
-      {job.status === "done" && job.resultCount > 0 && (
-        <p style={{ marginTop: 16 }}>
-          {job.resultCount} results saved —{" "}
-          <a href={`/api/jobs/${job._id}/export?format=csv`}>Download CSV</a>
-          {" · "}
-          <a href={`/api/jobs/${job._id}/export?format=xlsx`}>Download XLSX</a>
-        </p>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 
 type LogRow = {
   _id: string;
@@ -11,9 +11,6 @@ type LogRow = {
   ip?: string;
   createdAt: string;
 };
-
-const th: CSSProperties = { textAlign: "left", borderBottom: "1px solid #ddd", padding: 8 };
-const td: CSSProperties = { padding: 8, borderBottom: "1px solid #eee" };
 
 function actorLabel(actor: LogRow["actor"]): string {
   if (!actor) return "system";
@@ -38,30 +35,34 @@ export default function AdminActivityPage() {
     <div>
       <h1>Activity</h1>
       {logs.length === 0 ? (
-        <p>Nothing logged yet.</p>
+        <div className="card">
+          <p>Nothing logged yet.</p>
+        </div>
       ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th style={th}>When</th>
-              <th style={th}>Actor</th>
-              <th style={th}>Action</th>
-              <th style={th}>Target</th>
-              <th style={th}>IP</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map((l) => (
-              <tr key={l._id}>
-                <td style={td}>{new Date(l.createdAt).toLocaleString()}</td>
-                <td style={td}>{actorLabel(l.actor)}</td>
-                <td style={td}>{l.action}</td>
-                <td style={td}>{l.target ?? "—"}</td>
-                <td style={td}>{l.ip ?? "—"}</td>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>IP</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {logs.map((l) => (
+                <tr key={l._id}>
+                  <td>{new Date(l.createdAt).toLocaleString()}</td>
+                  <td>{actorLabel(l.actor)}</td>
+                  <td>{l.action}</td>
+                  <td>{l.target ?? "—"}</td>
+                  <td>{l.ip ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
