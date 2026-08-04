@@ -2,12 +2,14 @@ import Link from "next/link";
 import SessionKeepAlive from "@/app/SessionKeepAlive";
 import AdminCrossLink from "@/app/AdminCrossLink";
 import LogoutButton from "@/app/LogoutButton";
+import JobCompletionNotifier from "@/app/JobCompletionNotifier";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Role gating is enforced by proxy.ts (matcher: /dashboard/:path*).
   return (
     <div className="app-shell">
       <SessionKeepAlive />
+      <JobCompletionNotifier />
       <aside className="sidebar" style={{ display: "flex", flexDirection: "column" }}>
         <div className="sidebar-logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no benefit from next/image */}
