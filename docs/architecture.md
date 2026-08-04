@@ -1,0 +1,44 @@
+# Architecture & Build Roadmap
+
+Full design rationale lives in the original plan (kept for reference in project memory). This doc tracks the phased roadmap and what's actually built so far.
+
+## Phased Build Roadmap
+
+| Phase | Deliverable | Status |
+|---|---|---|
+| 0 | Scaffold Next.js+TS app, `.claude/agents/*.md`, `CLAUDE.md`, `README.md`, Mongo connection, base Docker skeleton | In progress |
+| 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Not started |
+| 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Not started |
+| 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Not started |
+| 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Not started |
+| 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Not started |
+| 6 | Streaming CSV/XLSX export | Not started |
+| 7 | Activity log + customer billing/ledger view | Not started |
+| 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | Not started |
+| 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Not started |
+
+*(Documented for later, not built now)*: Stripe self-serve billing; Redis+BullMQ if job volume outgrows single-worker polling.
+
+## Data Model Summary
+
+- **`User`**: `role` (admin/customer), `creditBalance.{free,paid}`, `features` sub-document (`allowFreeTier`, `allowPaidTier`, `allowedFields[]`, `allowOwnerEnrichment`, `maxResultsPerJob`, `maxConcurrentJobs`, `rateLimitJobsPerDay`), hashed refresh tokens.
+- **`ScrapeJob`**: search params (area or typed text, category/subcategory, center+radius), `requestedFields[]`, `tier`, `status`, live `progress`, `cost` snapshot.
+- **`ScrapeResult`**: one row per business — core fields (name, address, phone, website, rating, reviews, category, lat/lng) plus a separate `enrichment` sub-object (`ownerName/Email/Phone`, `confidence`, `source`, `sourceUrl`).
+- **`CreditTransaction`**: signed ledger (grant/deduct/adjustment/refund) — admin-managed billing, no payment gateway in v1.
+- **`PricingTariff`**: per scrape-type, per-tier credit cost, admin-editable.
+- **`ActivityLog`**: audit trail for the admin activity view.
+
+## Scraping + Enrichment Pipeline
+
+**Free tier**: wizard → job queued → worker claims atomically → Playwright scrapes Maps, writes results incrementally → optional enrichment (website fetch → regex → n8n/Gemini) → never fails the job.
+
+**Paid tier**: pre-flight credit check → worker calls Places API Text Search + Place Details with a restricted `fieldMask` → results written the same way → credits deducted atomically.
+
+n8n's role is scoped to exactly one thing: the AI text-extraction call inside enrichment. It's never on the critical path for core scraping.
+
+## Risks
+
+1. Google's ToS — free-tier Maps scraping is against it; Places API tier exists as the compliant fallback.
+2. GDPR/PECR on owner enrichment — always keep it labeled unverified/best-effort; platform ToS pushes end-use compliance to the customer.
+3. VPS RAM is tight — re-verify before Phase 8, consider swap.
+4. n8n webhook has no auth on `/webhook/*` — add a shared-secret check before production traffic.

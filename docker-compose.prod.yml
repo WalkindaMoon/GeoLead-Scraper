@@ -1,0 +1,36 @@
+# VPS deploy compose. All ports bound to 127.0.0.1 only — nginx handles public TLS termination.
+# Ports chosen to avoid collision with the existing Phonate/n8n/WordPress/AI-sales stack on this host:
+# already taken: 3000-3002, 5432, 5678, 6379, 8080, 9000, 27017, 3306.
+services:
+  mongo:
+    image: mongo:6
+    container_name: geolead_mongo
+    restart: always
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - geolead_mongo_data:/data/db
+
+  web:
+    build: .
+    container_name: geolead_web
+    restart: always
+    ports:
+      - "127.0.0.1:3003:3000"
+    env_file: .env
+    depends_on:
+      - mongo
+    mem_limit: 512m
+
+  worker:
+    build: ./workers/scraper
+    container_name: geolead_worker
+    restart: always
+    env_file: ./workers/scraper/.env
+    depends_on:
+      - mongo
+    mem_limit: 700m
+    cpus: "1"
+
+volumes:
+  geolead_mongo_data:

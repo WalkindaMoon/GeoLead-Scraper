@@ -1,0 +1,25 @@
+# Local development compose — not for production (see docker-compose.prod.yml).
+services:
+  mongo:
+    image: mongo:6
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file: .env.local
+    depends_on:
+      - mongo
+
+  worker:
+    build: ./workers/scraper
+    env_file: ./workers/scraper/.env
+    depends_on:
+      - mongo
+
+volumes:
+  mongo_data:
