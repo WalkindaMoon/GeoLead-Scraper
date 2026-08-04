@@ -30,7 +30,7 @@ A Next.js SaaS that scrapes Google Maps business data and lets customers export 
 1. **The web app never launches a browser.** All Playwright/Chromium code lives in `workers/scraper`, a separate Docker image with its own `package.json`. The deploy VPS has very little free RAM — this isolation is load-bearing, not a style preference.
 2. **The worker runs one job at a time**, enforced in code (`workers/scraper/src/concurrency.ts`), not just via container resource limits.
 3. **No Redis/BullMQ in v1.** The job queue is a MongoDB polling loop with an atomic `findOneAndUpdate` claim. This is a documented, deliberate simplicity choice for the current infra — don't "improve" it into a Redis dependency without discussion.
-4. **Every mutating API route must call `requireUser`/`requireRole`** from `lib/auth/guard.ts`. `middleware.ts` only does a lightweight JWT check for page navigation and is never sufficient authorization on its own.
+4. **Every mutating API route must call `requireUser`/`requireRole`** from `lib/auth/guard.ts`. `proxy.ts` only does a lightweight JWT check for page navigation and is never sufficient authorization on its own.
 5. **Credit/balance mutations must be atomic** (`findOneAndUpdate` with a balance-check filter) — never read-then-write, to avoid overdraft races.
 6. **n8n is scoped to exactly one thing**: the AI text-extraction call inside owner enrichment. It must never become required for core scraping to succeed — a failed/unreachable n8n call must degrade to empty enrichment fields, logged, never thrown.
 7. **Never hardcode per-customer tier/field/limit access or pricing** — always read live from the `User.features` sub-document and `PricingTariff` collection, which the admin panel edits at runtime.

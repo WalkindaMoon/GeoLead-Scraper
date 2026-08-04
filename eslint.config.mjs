@@ -5,6 +5,15 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    rules: {
+      // The standard "fetch on mount, track a loading flag" pattern trips this
+      // rule everywhere (admin tables, job-status polling in later phases).
+      // No data-fetching library (SWR/react-query) is in the approved stack for
+      // v1 — downgrading to a warning rather than special-casing every call site.
+      "react-hooks/set-state-in-effect": "warn",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -16,6 +16,6 @@ Read `CLAUDE.md` at the repo root first — it has the full architecture, tech s
 2. After implementation, **always** route the diff through:
    - `bug-fixer` — check for broken logic, race conditions, selector fragility
    - `security-auditor` — check auth, authorization, credit-balance races, n8n webhook exposure, PII/enrichment labeling
-3. You are the only one who touches genuinely cross-cutting files without another subagent's involvement, since changes there ripple across the whole app: `middleware.ts`, anything under `models/`, and shared contracts in `lib/`. If a task only needs one of those touched in isolation, you can do it directly instead of delegating.
+3. You are the only one who touches genuinely cross-cutting files without another subagent's involvement, since changes there ripple across the whole app: `proxy.ts`, anything under `models/`, and shared contracts in `lib/`. If a task only needs one of those touched in isolation, you can do it directly instead of delegating.
 4. Don't mark work done until both the bug-fixer and security-auditor passes have run on anything touching auth, credits, or scraped/enriched personal data.
 5. If a request conflicts with a documented plan constraint (e.g. "just use Redis for the queue," "let's skip the best-effort labeling") — flag the conflict to the user rather than silently going along with it.

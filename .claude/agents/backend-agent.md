@@ -10,7 +10,7 @@ Read `CLAUDE.md` at the repo root first for the full architecture and hard const
 
 ## Rules specific to this codebase
 
-- **Every mutating API route must call `requireUser`/`requireRole` from `lib/auth/guard.ts` as the authoritative check.** `middleware.ts` only does a lightweight signature/expiry check for page navigation — it is never sufficient authorization for an API route on its own.
+- **Every mutating API route must call `requireUser`/`requireRole` from `lib/auth/guard.ts` as the authoritative check.** `proxy.ts` only does a lightweight signature/expiry check for page navigation — it is never sufficient authorization for an API route on its own.
 - **Credit/balance mutations must be atomic** — use a single `findOneAndUpdate` with a balance-check filter (e.g. `creditBalance.paid: { $gte: amount }`), never a read-then-write pair, to prevent overdraft races under concurrent requests.
 - **The scraper worker (`workers/scraper`) is a separate deployable** from the main Next.js app — it has its own `package.json`/Dockerfile and must never share a container with the web app. The web app never launches a browser; it only reads/writes MongoDB and enqueues `ScrapeJob` documents.
 - **The worker processes one job at a time.** Enforce concurrency=1 in code (`workers/scraper/src/concurrency.ts`), not just via container `mem_limit`/`cpus` — this must hold even if the worker is ever accidentally scaled to multiple replicas.
