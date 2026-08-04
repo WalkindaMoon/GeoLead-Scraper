@@ -8,7 +8,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 |---|---|---|
 | 0 | Scaffold Next.js+TS app, `.claude/agents/*.md`, `CLAUDE.md`, `README.md`, Mongo connection, base Docker skeleton | Done |
 | 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Done (untested live — no local Mongo yet) |
-| 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Not started |
+| 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Done (untested live — no local Mongo/Docker on this dev machine yet) |
 | 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Not started |
 | 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Not started |
 | 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Not started |
@@ -42,3 +42,8 @@ n8n's role is scoped to exactly one thing: the AI text-extraction call inside en
 2. GDPR/PECR on owner enrichment — always keep it labeled unverified/best-effort; platform ToS pushes end-use compliance to the customer.
 3. VPS RAM is tight — re-verify before Phase 8, consider swap.
 4. n8n webhook has no auth on `/webhook/*` — add a shared-secret check before production traffic.
+5. Google Maps' DOM selectors (`workers/scraper/src/maps/*.ts`) are inherently fragile and will need upkeep as Google changes markup — this is normal maintenance, not a one-time bug.
+
+## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
+
+`workers/scraper/src/models/{ScrapeJob,ScrapeResult}.ts` are hand-duplicated copies of `models/{ScrapeJob,ScrapeResult}.ts`, not imports — the worker is a separate Docker deployable whose build context (`workers/scraper/`) doesn't include the repo-root `models/` directory, and it has its own `mongoose` install. Both copies pin the same explicit `collection` name so they can never silently target different MongoDB collections, but **field changes to either schema must be applied to both files by hand**. If this becomes a real maintenance burden, the fix is a shared internal package (npm workspace) both services import — not attempted in v1 to keep the two deployables genuinely decoupled.

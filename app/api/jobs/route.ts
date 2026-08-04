@@ -1,0 +1,129 @@
+import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import ScrapeJob from "@/models/ScrapeJob";
+import { requireUser, authErrorResponse } from "@/lib/auth/guard";
+import { isValidField } from "@/lib/scrape/fields";
+import { isValidCategory } from "@/lib/scrape/categories";
+
+export async function GET(req: NextRequest) {
+  try {
+    const user = await requireUser(req);
+    await connectDB();
+    const jobs = await ScrapeJob.find({ owner: user.id }).sort({ createdAt: -1 }).limit(100);
+    return NextResponse.json({ jobs });
+  } catch (err) {
+    return authErrorResponse(err);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireUser(req);
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+
+    const tier = body.tier === "paid" ? "paid" : "free";
+    if (tier === "paid") {
+      // Places API integration lands in Phase 5.
+      return NextResponse.json({ error: "Paid tier is not available yet" }, { status: 501 });
+    }
+    if (!user.features.allowFreeTier) {
+      return NextResponse.json(
+        { error: "Free-tier scraping is not enabled for this account" },
+        { status: 403 }
+      );
+    }
+
+    const search = body.search;
+    if (!search || search.mode !== "area") {
+      return NextResponse.json(
+        {
+          error:
+            "Only mode:'area' search is supported for now — typed-location search arrives with the geocoding integration in Phase 3",
+        },
+        { status: 400 }
+      );
+    }
+
+    const category = typeof search.category === "string" ? search.category : "";
+    if (!isValidCategory(category)) {
+      return NextResponse.json({ error: "Unknown category" }, { status: 400 });
+    }
+
+    const center = search.center;
+    const radiusMeters = Number(search.radiusMeters);
+    if (
+      !center ||
+      typeof center.lat !== "number" ||
+      typeof center.lng !== "number" ||
+      !Number.isFinite(radiusMeters) ||
+      radiusMeters <= 0
+    ) {
+      return NextResponse.json({ error: "A valid center and radiusMeters are required" }, { status: 400 });
+    }
+
+    const requestedFields: string[] = Array.isArray(body.requestedFields)
+      ? body.requestedFields.filter((f: unknown): f is string => typeof f === "string" && isValidField(f))
+      : [];
+    if (requestedFields.length === 0) {
+      return NextResponse.json({ error: "At least one valid field must be requested" }, { status: 400 });
+    }
+    if (
+      user.features.allowedFields.length > 0 &&
+      requestedFields.some((f) => !user.features.allowedFields.includes(f))
+    ) {
+      return NextResponse.json(
+        { error: "One or more requested fields are not enabled for this account" },
+        { status: 403 }
+      );
+    }
+
+    const enrichmentRequested = Boolean(body.enrichmentRequested) && user.features.allowOwnerEnrichment;
+
+    const requestedMax = Number(body.maxResults) || user.features.maxResultsPerJob;
+    const maxResults = Math.min(Math.max(1, requestedMax), user.features.maxResultsPerJob);
+
+    await connectDB();
+
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const jobsToday = await ScrapeJob.countDocuments({
+      owner: user.id,
+      createdAt: { $gte: startOfDay },
+    });
+    if (jobsToday >= user.features.rateLimitJobsPerDay) {
+      return NextResponse.json({ error: "Daily job limit reached for this account" }, { status: 429 });
+    }
+
+    const concurrentJobs = await ScrapeJob.countDocuments({
+      owner: user.id,
+      status: { $in: ["pending", "processing"] },
+    });
+    if (concurrentJobs >= user.features.maxConcurrentJobs) {
+      return NextResponse.json({ error: "Too many jobs already running for this account" }, { status: 429 });
+    }
+
+    const job = await ScrapeJob.create({
+      owner: user.id,
+      tier,
+      status: "pending",
+      search: {
+        mode: "area",
+        category,
+        subCategory: typeof search.subCategory === "string" ? search.subCategory : undefined,
+        center,
+        radiusMeters,
+      },
+      requestedFields,
+      enrichmentRequested,
+      limits: { maxResults },
+    });
+
+    return NextResponse.json({ job }, { status: 201 });
+  } catch (err) {
+    return authErrorResponse(err);
+  }
+}

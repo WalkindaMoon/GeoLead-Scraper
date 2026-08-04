@@ -2,6 +2,9 @@
 
 # dependencies
 /node_modules
+# also catches workers/scraper/node_modules and any other nested workspace
+node_modules/
+/workers/scraper/dist
 /.pnp
 .pnp.*
 .yarn/*

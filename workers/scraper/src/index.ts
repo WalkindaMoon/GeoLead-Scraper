@@ -1,10 +1,59 @@
-// Atomic job-claim poll loop.
-// Phase 2 fills this in: connect to Mongo, poll `ScrapeJob` for status:'pending',
-// atomically claim one via findOneAndUpdate, hand off to jobRunner, repeat.
-// Enforces concurrency=1 in code (see concurrency.ts) regardless of container replicas.
+import "dotenv/config";
+import { connectDB } from "./db";
+import ScrapeJob from "./models/ScrapeJob";
+import { runJob } from "./jobRunner";
+import { withLock } from "./concurrency";
 
-async function main() {
-  console.log("geolead-scraper worker starting (stub — Phase 2 implements the poll loop)");
+const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS) || 5000;
+const WORKER_ID = `worker-${process.pid}-${Date.now()}`;
+
+let shuttingDown = false;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-main();
+async function pollOnce(): Promise<void> {
+  const job = await ScrapeJob.findOneAndUpdate(
+    { status: "pending" },
+    { status: "processing", claimedAt: new Date(), workerId: WORKER_ID },
+    { sort: { createdAt: 1 }, new: true }
+  );
+
+  if (!job) return;
+
+  await withLock(() => runJob(job));
+}
+
+async function main(): Promise<void> {
+  await connectDB();
+  console.log(`geolead-scraper worker started (${WORKER_ID}), polling every ${POLL_INTERVAL_MS}ms`);
+
+  process.on("SIGTERM", () => {
+    shuttingDown = true;
+  });
+  process.on("SIGINT", () => {
+    shuttingDown = true;
+  });
+
+  // A sequential while-loop (not setInterval) — awaiting each poll fully
+  // before scheduling the next is what actually guarantees one job at a time,
+  // since a real scrape job easily runs longer than POLL_INTERVAL_MS and
+  // setInterval would happily overlap calls.
+  while (!shuttingDown) {
+    try {
+      await pollOnce();
+    } catch (err) {
+      console.error("Poll error:", err);
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+
+  console.log("Worker shutting down.");
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
