@@ -13,7 +13,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Done (worker side; the n8n workflow itself still needs to be built on the VPS to match the contract below — untested live) |
 | 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Done (Places API calls untested against a real `GOOGLE_PLACES_API_KEY` — verify field names against Google's current docs before production use; run `seed-pricing.ts` before the paid tier is usable) |
 | 6 | Streaming CSV/XLSX export | Done (untested live — the streaming plumbing, i.e. `exceljs`'s `WorkbookWriter` + `PassThrough`, and `Readable.toWeb` bridging into a Next.js `Response`, follows documented patterns but hasn't been run against real data yet) |
-| 7 | Activity log + customer billing/ledger view | Not started |
+| 7 | Activity log + customer billing/ledger view | Done (untested live) |
 | 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | Not started |
 | 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Not started |
 

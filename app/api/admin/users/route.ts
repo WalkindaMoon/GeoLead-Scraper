@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { requireRole, authErrorResponse } from "@/lib/auth/guard";
 import { hashPassword } from "@/lib/auth/password";
+import { logActivity, getClientIp } from "@/lib/activity";
 
 export async function GET(req: NextRequest) {
   try {
@@ -48,6 +49,14 @@ export async function POST(req: NextRequest) {
       name,
       company,
       createdBy: admin.id,
+    });
+
+    await logActivity({
+      actor: admin.id,
+      action: "admin.user.create",
+      target: `User:${user.id}`,
+      meta: { email: user.email, role: user.role },
+      ip: getClientIp(req),
     });
 
     return NextResponse.json(

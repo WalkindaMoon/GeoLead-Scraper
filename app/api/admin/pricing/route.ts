@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import PricingTariff from "@/models/PricingTariff";
 import { requireRole, authErrorResponse } from "@/lib/auth/guard";
+import { logActivity, getClientIp } from "@/lib/activity";
 
 const VALID_TIERS = ["free", "paid"];
 const VALID_SCRAPE_TYPES = ["maps_basic", "maps_with_enrichment", "places_text_search"];
@@ -48,6 +49,14 @@ export async function PUT(req: NextRequest) {
       },
       { upsert: true, new: true }
     );
+
+    await logActivity({
+      actor: admin.id,
+      action: "admin.pricing.update",
+      target: `PricingTariff:${tier}/${scrapeType}`,
+      meta: { creditsPerUnit },
+      ip: getClientIp(req),
+    });
 
     return NextResponse.json({ tariff });
   } catch (err) {

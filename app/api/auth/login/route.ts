@@ -4,6 +4,7 @@ import User from "@/models/User";
 import { verifyPassword } from "@/lib/auth/password";
 import { signAccessToken, generateRefreshToken } from "@/lib/auth/jwt";
 import { setSessionCookies } from "@/lib/auth/session";
+import { logActivity, getClientIp } from "@/lib/activity";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -37,6 +38,13 @@ export async function POST(req: NextRequest) {
   });
   user.lastLoginAt = new Date();
   await user.save();
+
+  await logActivity({
+    actor: user.id,
+    action: "login",
+    target: `User:${user.id}`,
+    ip: getClientIp(req),
+  });
 
   const res = NextResponse.json({
     user: { id: user.id, email: user.email, role: user.role, name: user.name },

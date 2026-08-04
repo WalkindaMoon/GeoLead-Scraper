@@ -16,6 +16,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <li>
             <Link href="/dashboard/new-job">New job</Link>
           </li>
+          <li>
+            <Link href="/dashboard/billing">Billing</Link>
+          </li>
         </ul>
       </nav>
       <main style={{ flex: 1, padding: 24 }}>{children}</main>

@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { IScrapeJob } from "./models/ScrapeJob";
 import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
@@ -25,6 +25,7 @@ export async function runJob(job: IScrapeJob): Promise<void> {
     job.status = "done";
     job.finishedAt = new Date();
     await job.save();
+    await logJobCompletion(job);
   } catch (err) {
     job.status = "failed";
     job.error = {
@@ -34,6 +35,7 @@ export async function runJob(job: IScrapeJob): Promise<void> {
     };
     job.finishedAt = new Date();
     await job.save();
+    await logJobCompletion(job);
   }
 }
 
@@ -191,5 +193,25 @@ async function runPaidTierJob(job: IScrapeJob): Promise<void> {
         at: new Date(),
       };
     }
+  }
+}
+
+/**
+ * Raw collection insert rather than a duplicated Mongoose ActivityLog model —
+ * matches the pattern already used for credittransactions in credits.ts,
+ * since this is a simple insert-only write, not worth a full schema copy.
+ */
+async function logJobCompletion(job: IScrapeJob): Promise<void> {
+  try {
+    await mongoose.connection.collection("activitylogs").insertOne({
+      actor: job.owner,
+      action: job.status === "done" ? "job.complete" : "job.failed",
+      target: `ScrapeJob:${job.id}`,
+      meta: { tier: job.tier, resultCount: job.resultCount, error: job.error?.message },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  } catch (err) {
+    console.error("Failed to write activity log:", err);
   }
 }

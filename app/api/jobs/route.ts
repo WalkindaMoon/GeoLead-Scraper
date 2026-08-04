@@ -6,6 +6,7 @@ import { isValidField } from "@/lib/scrape/fields";
 import { isValidCategory } from "@/lib/scrape/categories";
 import { getTariff } from "@/lib/pricing";
 import type { PricingScrapeType } from "@/models/PricingTariff";
+import { logActivity, getClientIp } from "@/lib/activity";
 
 export async function GET(req: NextRequest) {
   try {
@@ -156,6 +157,14 @@ export async function POST(req: NextRequest) {
         creditsEstimated,
         tariffSnapshot: { scrapeType, unit: tariff?.unit ?? "per_result", creditsPerUnit },
       },
+    });
+
+    await logActivity({
+      actor: user.id,
+      action: "job.create",
+      target: `ScrapeJob:${job.id}`,
+      meta: { tier, category, subCategory: job.search.subCategory, maxResults, enrichmentRequested },
+      ip: getClientIp(req),
     });
 
     return NextResponse.json({ job }, { status: 201 });

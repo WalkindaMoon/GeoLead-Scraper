@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { requireRole, authErrorResponse } from "@/lib/auth/guard";
 import { recordCreditAdjustment } from "@/lib/credits";
+import { logActivity, getClientIp } from "@/lib/activity";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -86,6 +87,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       });
     }
 
+    await logActivity({
+      actor: admin.id,
+      action: "admin.user.update",
+      target: `User:${user.id}`,
+      meta: { statusNow: user.status, creditDeltas, featuresPatched: Boolean(body.features) },
+      ip: getClientIp(req),
+    });
+
     return NextResponse.json({
       user: {
         id: user.id,
@@ -112,6 +121,14 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     await connectDB();
     await User.findByIdAndDelete(id);
+
+    await logActivity({
+      actor: admin.id,
+      action: "admin.user.delete",
+      target: `User:${id}`,
+      ip: getClientIp(req),
+    });
+
     return NextResponse.json({ ok: true });
   } catch (err) {
     return authErrorResponse(err);
