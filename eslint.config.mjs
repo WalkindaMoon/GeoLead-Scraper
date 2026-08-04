@@ -21,6 +21,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // workers/scraper is a fully separate project (own tsconfig, own
+    // package.json, own lint setup if it ever needs one) — never lint it
+    // from the root, same reasoning as tsconfig.json's exclude.
+    "workers/**",
   ]),
 ]);
 
