@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { CATEGORIES } from "@/lib/scrape/categories";
+import { connectDB } from "@/lib/db";
+import Category from "@/models/Category";
 
 export async function GET() {
-  return NextResponse.json({ categories: CATEGORIES });
+  await connectDB();
+  const categories = await Category.find({ active: true }).sort({ label: 1 });
+  return NextResponse.json({
+    categories: categories.map((c) => ({ value: c.value, label: c.label, subCategories: c.subCategories })),
+  });
 }

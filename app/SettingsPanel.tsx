@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type MeResponse = {
   email: string;
@@ -19,7 +20,7 @@ export default function SettingsPanel() {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
-    fetch("/api/me")
+    apiFetch("/api/me")
       .then((res) => res.json())
       .then((data) => setMe(data.user ?? null))
       .catch(() => {});
@@ -41,7 +42,7 @@ export default function SettingsPanel() {
 
     setSaving(true);
     try {
-      const res = await fetch("/api/me/password", {
+      const res = await apiFetch("/api/me/password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword, newPassword }),

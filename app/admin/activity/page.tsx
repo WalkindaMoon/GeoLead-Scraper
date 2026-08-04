@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type LogRow = {
   _id: string;
@@ -23,7 +24,7 @@ export default function AdminActivityPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/admin/activity")
+    apiFetch("/api/admin/activity")
       .then((res) => res.json())
       .then((data) => setLogs(data.logs ?? []))
       .finally(() => setLoading(false));

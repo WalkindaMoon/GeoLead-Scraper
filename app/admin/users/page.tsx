@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type FeaturesState = {
   allowFreeTier: boolean;
@@ -48,7 +49,7 @@ export default function AdminUsersPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch("/api/admin/users");
+      const res = await apiFetch("/api/admin/users");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to load users");
       setUsers((data.users as ApiUser[]).map((u) => ({ ...u, id: u._id })));
@@ -68,7 +69,7 @@ export default function AdminUsersPage() {
     setCreating(true);
     setCreateError(null);
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await apiFetch("/api/admin/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newUser),
@@ -85,7 +86,7 @@ export default function AdminUsersPage() {
   }
 
   async function handleSave(user: UserRow) {
-    await fetch(`/api/admin/users/${user.id}`, {
+    await apiFetch(`/api/admin/users/${user.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -99,7 +100,7 @@ export default function AdminUsersPage() {
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this user? This cannot be undone.")) return;
-    await fetch(`/api/admin/users/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
     await load();
   }
 
@@ -120,7 +121,7 @@ export default function AdminUsersPage() {
     setResetting(true);
     setResetError(null);
     try {
-      const res = await fetch(`/api/admin/users/${resetTarget.id}/reset-password`, {
+      const res = await apiFetch(`/api/admin/users/${resetTarget.id}/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newPassword: resetPassword }),

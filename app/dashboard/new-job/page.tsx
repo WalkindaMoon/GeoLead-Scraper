@@ -7,6 +7,7 @@ import { ALL_SCRAPE_FIELDS, FIELD_LABELS, type ScrapeField } from "@/lib/scrape/
 import type { GeocodeResult } from "@/app/api/geocode/route";
 import { COUNTRIES } from "@/lib/geo/countries";
 import { STATES_BY_COUNTRY } from "@/lib/geo/states";
+import { apiFetch } from "@/lib/apiFetch";
 
 const MapPicker = dynamic(() => import("./MapPicker"), { ssr: false });
 
@@ -58,7 +59,7 @@ export default function NewJobPage() {
   const statesForCountry = country ? STATES_BY_COUNTRY[country] : undefined;
 
   const load = useCallback(async () => {
-    const [meRes, catRes] = await Promise.all([fetch("/api/me"), fetch("/api/categories")]);
+    const [meRes, catRes] = await Promise.all([apiFetch("/api/me"), apiFetch("/api/categories")]);
     const me = await meRes.json();
     const cats = await catRes.json();
     setFeatures(me.user?.features ?? null);
@@ -108,11 +109,14 @@ export default function NewJobPage() {
     setGeocoding(true);
     setGeocodeError(null);
     try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(query.trim())}`);
+      const res = await apiFetch(`/api/geocode?q=${encodeURIComponent(query.trim())}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Location search failed");
       if (!data.results || data.results.length === 0) {
-        setGeocodeError("No matching location found — try a different search");
+        setGeocodeError(
+          "No matching location found — try a neighbourhood or town name instead of just a street " +
+            "(e.g. \"Upton Park\" rather than \"Green Street\")"
+        );
         setGeocodeResults([]);
         return;
       }
@@ -180,7 +184,7 @@ export default function NewJobPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/jobs", {
+      const res = await apiFetch("/api/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

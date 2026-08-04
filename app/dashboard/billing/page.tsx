@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type TransactionRow = {
   _id: string;
@@ -17,7 +18,7 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/billing")
+    apiFetch("/api/billing")
       .then((res) => res.json())
       .then((data) => setTransactions(data.transactions ?? []))
       .finally(() => setLoading(false));

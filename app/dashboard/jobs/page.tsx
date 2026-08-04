@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { apiFetch } from "@/lib/apiFetch";
 
 type JobRow = {
   _id: string;
@@ -18,7 +19,7 @@ export default function JobsListPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/jobs")
+    apiFetch("/api/jobs")
       .then((res) => res.json())
       .then((data) => setJobs(data.jobs ?? []))
       .finally(() => setLoading(false));

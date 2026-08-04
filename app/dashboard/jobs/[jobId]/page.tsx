@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Job = {
   _id: string;
@@ -34,7 +35,7 @@ export default function JobDetailPage() {
   const statusRef = useRef<Job["status"] | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/jobs/${params.jobId}`);
+    const res = await apiFetch(`/api/jobs/${params.jobId}`);
     const data = await res.json();
     if (!res.ok) {
       setError(data.error ?? "Failed to load job");
@@ -44,7 +45,7 @@ export default function JobDetailPage() {
     statusRef.current = data.job.status;
 
     if (data.job.resultCount > 0) {
-      const resultsRes = await fetch(`/api/jobs/${params.jobId}/results?limit=25`);
+      const resultsRes = await apiFetch(`/api/jobs/${params.jobId}/results?limit=25`);
       const resultsData = await resultsRes.json();
       setResults(resultsData.results ?? []);
     }

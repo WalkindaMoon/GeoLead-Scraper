@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiFetch";
 
 type Tariff = {
   _id: string;
@@ -29,7 +30,7 @@ export default function AdminPricingPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/admin/pricing");
+      const res = await apiFetch("/api/admin/pricing");
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to load pricing");
       const map: Record<string, number> = {};
@@ -52,7 +53,7 @@ export default function AdminPricingPage() {
     const k = key(tier, scrapeType);
     setSavingKey(k);
     try {
-      await fetch("/api/admin/pricing", {
+      await apiFetch("/api/admin/pricing", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tier, scrapeType, creditsPerUnit: tariffs[k] ?? 0 }),

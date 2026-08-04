@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     }
 
     const category = typeof search.category === "string" ? search.category : "";
-    if (!isValidCategory(category)) {
+    if (!(await isValidCategory(category))) {
       return NextResponse.json({ error: "Unknown category" }, { status: 400 });
     }
 
