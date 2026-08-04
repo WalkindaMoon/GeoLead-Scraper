@@ -9,7 +9,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 0 | Scaffold Next.js+TS app, `.claude/agents/*.md`, `CLAUDE.md`, `README.md`, Mongo connection, base Docker skeleton | Done |
 | 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Done (untested live — no local Mongo yet) |
 | 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Done (untested live — no local Mongo/Docker on this dev machine yet) |
-| 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Not started |
+| 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Done (untested live — no local Mongo/Docker on this dev machine yet) |
 | 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Not started |
 | 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Not started |
 | 6 | Streaming CSV/XLSX export | Not started |
