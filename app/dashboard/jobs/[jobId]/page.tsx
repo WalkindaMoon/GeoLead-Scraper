@@ -118,9 +118,12 @@ export default function JobDetailPage() {
         </>
       )}
 
-      {job.status === "done" && (
-        <p style={{ marginTop: 16, color: "#666" }}>
-          CSV/XLSX download arrives in a later phase — {job.resultCount} results are saved.
+      {job.status === "done" && job.resultCount > 0 && (
+        <p style={{ marginTop: 16 }}>
+          {job.resultCount} results saved —{" "}
+          <a href={`/api/jobs/${job._id}/export?format=csv`}>Download CSV</a>
+          {" · "}
+          <a href={`/api/jobs/${job._id}/export?format=xlsx`}>Download XLSX</a>
         </p>
       )}
     </div>
