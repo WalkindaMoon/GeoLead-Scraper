@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ALL_SCRAPE_FIELDS, FIELD_LABELS, type ScrapeField } from "@/lib/scrape/fields";
+import type { GeocodeResult } from "@/app/api/geocode/route";
 
 const MapPicker = dynamic(() => import("./MapPicker"), { ssr: false });
 
@@ -44,8 +45,10 @@ export default function NewJobPage() {
 
   const [locationQuery, setLocationQuery] = useState("");
   const [geocoding, setGeocoding] = useState(false);
-  const [geocodeResults, setGeocodeResults] = useState<{ lat: number; lng: number; displayName: string }[]>([]);
+  const [geocodeResults, setGeocodeResults] = useState<GeocodeResult[]>([]);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
+  const [selectedLocationLabel, setSelectedLocationLabel] = useState<string | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     const [meRes, catRes] = await Promise.all([fetch("/api/me"), fetch("/api/categories")]);
@@ -78,34 +81,57 @@ export default function NewJobPage() {
     setSelectedFields((prev) => (prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]));
   }
 
-  async function handleLocationSearch(e: FormEvent) {
-    e.preventDefault();
-    if (!locationQuery.trim()) return;
+  const runGeocodeSearch = useCallback(async (query: string) => {
+    if (query.trim().length < 3) {
+      setGeocodeResults([]);
+      return;
+    }
     setGeocoding(true);
     setGeocodeError(null);
-    setGeocodeResults([]);
     try {
-      const res = await fetch(`/api/geocode?q=${encodeURIComponent(locationQuery.trim())}`);
+      const res = await fetch(`/api/geocode?q=${encodeURIComponent(query.trim())}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Location search failed");
       if (!data.results || data.results.length === 0) {
         setGeocodeError("No matching location found — try a different search");
+        setGeocodeResults([]);
         return;
       }
-      if (data.results.length === 1) {
-        setCenter({ lat: data.results[0].lat, lng: data.results[0].lng });
-      } else {
-        setGeocodeResults(data.results);
-      }
+      setGeocodeResults(data.results);
     } catch (err) {
       setGeocodeError(err instanceof Error ? err.message : "Location search failed");
     } finally {
       setGeocoding(false);
     }
+  }, []);
+
+  // Debounced search-as-you-type — waits for a pause in typing (and at
+  // least 3 characters) before calling /api/geocode, so picking somewhere
+  // like "Barking" doesn't need a separate button click. Manual Enter/click
+  // (handleLocationSearch below) bypasses the debounce for an instant lookup.
+  useEffect(() => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    if (selectedLocationLabel && locationQuery === selectedLocationLabel) return; // just picked, don't re-search
+    debounceTimer.current = setTimeout(() => {
+      runGeocodeSearch(locationQuery);
+    }, 500);
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runGeocodeSearch is stable (useCallback, no deps)
+  }, [locationQuery]);
+
+  function handleLocationSearch(e: FormEvent) {
+    e.preventDefault();
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    runGeocodeSearch(locationQuery);
   }
 
-  function pickGeocodeResult(result: { lat: number; lng: number }) {
+  function pickGeocodeResult(result: GeocodeResult) {
     setCenter({ lat: result.lat, lng: result.lng });
+    setRadiusMeters(result.suggestedRadiusMeters);
+    setSelectedLocationLabel(result.displayName);
+    setLocationQuery(result.displayName);
     setGeocodeResults([]);
   }
 
@@ -170,24 +196,35 @@ export default function NewJobPage() {
           </label>
         )}
 
-        <div className="field">
+        <div className="field" style={{ position: "relative" }}>
           Search area
           <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 4 }}>
             <input
               type="text"
-              placeholder="Type a location, e.g. &quot;Manchester, UK&quot; or a postcode"
+              placeholder="Type a neighbourhood, town, or postcode — e.g. &quot;Barking&quot;, &quot;Plaistow&quot;"
               value={locationQuery}
-              onChange={(e) => setLocationQuery(e.target.value)}
+              onChange={(e) => {
+                setLocationQuery(e.target.value);
+                if (selectedLocationLabel && e.target.value !== selectedLocationLabel) {
+                  setSelectedLocationLabel(null);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleLocationSearch(e);
               }}
               style={{ flex: 1 }}
+              autoComplete="off"
             />
             <button type="button" className="btn btn-secondary" onClick={handleLocationSearch} disabled={geocoding}>
               {geocoding ? "Searching…" : "Search"}
             </button>
           </div>
           {geocodeError && <p style={{ color: "var(--danger)", margin: 0, fontWeight: 400 }}>{geocodeError}</p>}
+          {selectedLocationLabel && geocodeResults.length === 0 && !geocodeError && (
+            <p style={{ color: "var(--success)", margin: "0 0 8px", fontSize: 13, fontWeight: 400 }}>
+              ✓ Selected: {selectedLocationLabel} — radius auto-set to fit this area, adjust below if needed.
+            </p>
+          )}
           {geocodeResults.length > 0 && (
             <ul
               style={{
@@ -197,6 +234,13 @@ export default function NewJobPage() {
                 border: "1px solid var(--border)",
                 borderRadius: "var(--radius-sm)",
                 overflow: "hidden",
+                maxHeight: 220,
+                overflowY: "auto",
+                position: "absolute",
+                zIndex: 10,
+                width: "100%",
+                background: "var(--surface)",
+                boxShadow: "var(--shadow-lg)",
               }}
             >
               {geocodeResults.map((r, i) => (
@@ -210,6 +254,7 @@ export default function NewJobPage() {
                       textAlign: "left",
                       padding: 10,
                       border: "none",
+                      borderBottom: i < geocodeResults.length - 1 ? "1px solid var(--border)" : "none",
                       background: "var(--surface)",
                       cursor: "pointer",
                       fontWeight: 400,
@@ -223,7 +268,7 @@ export default function NewJobPage() {
             </ul>
           )}
           <p style={{ color: "var(--text-muted)", marginTop: 0, marginBottom: 8, fontSize: 13, fontWeight: 400 }}>
-            Or click the map directly to move the pin.
+            Suggestions appear as you type (UK results prioritized) — or click the map directly to move the pin.
           </p>
           <div style={{ borderRadius: "var(--radius)", overflow: "hidden", border: "1px solid var(--border)" }}>
             <MapPicker center={center} radiusMeters={radiusMeters} onChange={setCenter} />

@@ -1,14 +1,71 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, authErrorResponse } from "@/lib/auth/guard";
 
-type GeocodeResult = { lat: number; lng: number; displayName: string };
+export type GeocodeResult = {
+  lat: number;
+  lng: number;
+  displayName: string;
+  /** Approximate radius (meters) to cover this place's own extent, derived from its bounding box. */
+  suggestedRadiusMeters: number;
+};
+
+const MIN_RADIUS_M = 200;
+const MAX_RADIUS_M = 20000;
+const DEFAULT_RADIUS_M = 2000;
+
+// Soft bias toward the UK — most real usage so far is UK-focused (VPS, test
+// data, the customer asking for this). `viewbox` without `bounded=1` is a
+// *preference*, not a hard filter: a search for a place that only exists
+// elsewhere still returns results, London-ish matches just rank first when
+// the name is ambiguous (e.g. "Barking" existing in more than one country).
+const UK_VIEWBOX = "-8.65,60.9,1.77,49.8"; // west,north,east,south
+
+type NominatimRawResult = {
+  lat: string;
+  lon: string;
+  display_name: string;
+  boundingbox?: [string, string, string, string]; // [south, north, west, east]
+};
+
+function suggestedRadiusFromBoundingBox(boundingbox?: [string, string, string, string]): number {
+  if (!boundingbox) return DEFAULT_RADIUS_M;
+  const [southStr, northStr, westStr, eastStr] = boundingbox;
+  const south = parseFloat(southStr);
+  const north = parseFloat(northStr);
+  const west = parseFloat(westStr);
+  const east = parseFloat(eastStr);
+  if ([south, north, west, east].some((n) => Number.isNaN(n))) return DEFAULT_RADIUS_M;
+
+  const avgLatRad = ((south + north) / 2) * (Math.PI / 180);
+  const metersPerDegLat = 111_320;
+  const metersPerDegLon = 111_320 * Math.cos(avgLatRad);
+
+  const heightM = Math.abs(north - south) * metersPerDegLat;
+  const widthM = Math.abs(east - west) * metersPerDegLon;
+  const diagonalM = Math.sqrt(heightM ** 2 + widthM ** 2);
+
+  const radius = diagonalM / 2;
+  if (!Number.isFinite(radius) || radius <= 0) return DEFAULT_RADIUS_M;
+  return Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(radius)));
+}
+
+function mapResults(data: NominatimRawResult[]): GeocodeResult[] {
+  return data.map((d) => ({
+    lat: parseFloat(d.lat),
+    lng: parseFloat(d.lon),
+    displayName: d.display_name,
+    suggestedRadiusMeters: suggestedRadiusFromBoundingBox(d.boundingbox),
+  }));
+}
 
 async function geocodeViaLocationIq(query: string, apiKey: string): Promise<GeocodeResult[]> {
-  const url = `https://us1.locationiq.com/v1/search?key=${apiKey}&q=${encodeURIComponent(query)}&format=json&limit=5`;
+  const url =
+    `https://us1.locationiq.com/v1/search?key=${apiKey}&q=${encodeURIComponent(query)}` +
+    `&format=json&limit=5&viewbox=${UK_VIEWBOX}&bounded=0`;
   const res = await fetch(url);
   if (!res.ok) return [];
-  const data: { lat: string; lon: string; display_name: string }[] = await res.json();
-  return data.map((d) => ({ lat: parseFloat(d.lat), lng: parseFloat(d.lon), displayName: d.display_name }));
+  const data: NominatimRawResult[] = await res.json();
+  return mapResults(data);
 }
 
 // Dev/low-volume fallback when LOCATIONIQ_API_KEY isn't set — same pattern as
@@ -17,13 +74,15 @@ async function geocodeViaLocationIq(query: string, apiKey: string): Promise<Geoc
 // owner manually testing the wizard, NOT for production customer traffic at
 // any real volume. Set LOCATIONIQ_API_KEY before this goes to real customers.
 async function geocodeViaNominatim(query: string): Promise<GeocodeResult[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`;
+  const url =
+    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}` +
+    `&limit=5&viewbox=${UK_VIEWBOX}&bounded=0`;
   const res = await fetch(url, {
     headers: { "User-Agent": "GeoLead-Scraper/0.1 (dev fallback; set LOCATIONIQ_API_KEY for production)" },
   });
   if (!res.ok) return [];
-  const data: { lat: string; lon: string; display_name: string }[] = await res.json();
-  return data.map((d) => ({ lat: parseFloat(d.lat), lng: parseFloat(d.lon), displayName: d.display_name }));
+  const data: NominatimRawResult[] = await res.json();
+  return mapResults(data);
 }
 
 export async function GET(req: NextRequest) {
