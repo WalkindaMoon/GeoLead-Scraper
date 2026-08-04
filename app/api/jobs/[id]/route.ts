@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import ScrapeJob from "@/models/ScrapeJob";
 import { requireUser, authErrorResponse } from "@/lib/auth/guard";
+import { sanitizeJobForResponse } from "@/lib/jobs";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    return NextResponse.json({ job });
+    return NextResponse.json({ job: sanitizeJobForResponse(job, user.role === "admin") });
   } catch (err) {
     return authErrorResponse(err);
   }

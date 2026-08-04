@@ -47,3 +47,11 @@ export function generateRefreshToken() {
 export function hashRefreshToken(raw: string): string {
   return crypto.createHmac("sha256", getSecret("JWT_REFRESH_SECRET")).update(raw).digest("hex");
 }
+
+/** Constant-time hex-string comparison for refresh-token hash lookups. */
+export function timingSafeEqualHex(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "hex");
+  const bufB = Buffer.from(b, "hex");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}

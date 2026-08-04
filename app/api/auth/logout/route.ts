@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
-import { hashRefreshToken } from "@/lib/auth/jwt";
+import { hashRefreshToken, timingSafeEqualHex } from "@/lib/auth/jwt";
 import { clearSessionCookies, REFRESH_COOKIE } from "@/lib/auth/session";
 
 export async function POST(req: NextRequest) {
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     const user = await User.findById(userId);
     if (user) {
       const incomingHash = hashRefreshToken(raw);
-      const token = user.refreshTokens.find((t) => t.tokenHash === incomingHash);
+      const token = user.refreshTokens.find((t) => timingSafeEqualHex(t.tokenHash, incomingHash));
       if (token) {
         token.revoked = true;
         await user.save();

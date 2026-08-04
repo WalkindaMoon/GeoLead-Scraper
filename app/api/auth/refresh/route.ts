@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
-import { signAccessToken, generateRefreshToken, hashRefreshToken } from "@/lib/auth/jwt";
+import { signAccessToken, generateRefreshToken, hashRefreshToken, timingSafeEqualHex } from "@/lib/auth/jwt";
 import { setSessionCookies, clearSessionCookies, REFRESH_COOKIE } from "@/lib/auth/session";
 
 export async function POST(req: NextRequest) {
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
 
   const incomingHash = hashRefreshToken(raw);
-  const stored = user.refreshTokens.find((t) => t.tokenHash === incomingHash);
+  const stored = user.refreshTokens.find((t) => timingSafeEqualHex(t.tokenHash, incomingHash));
 
   if (!stored || stored.revoked || stored.expiresAt <= new Date()) {
     const res = NextResponse.json({ error: "Not authenticated" }, { status: 401 });

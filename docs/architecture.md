@@ -15,7 +15,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 6 | Streaming CSV/XLSX export | Done (untested live — the streaming plumbing, i.e. `exceljs`'s `WorkbookWriter` + `PassThrough`, and `Readable.toWeb` bridging into a Next.js `Response`, follows documented patterns but hasn't been run against real data yet) |
 | 7 | Activity log + customer billing/ledger view | Done (untested live) |
 | 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | Not started |
-| 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Not started |
+| 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Done — see "Phase 9 review findings" below for what was found and fixed |
 
 *(Documented for later, not built now)*: Stripe self-serve billing; Redis+BullMQ if job volume outgrows single-worker polling.
 
@@ -68,6 +68,20 @@ All fields optional; `confidence` must be `"low"`, `"medium"`, or `"high"` (defa
 3. VPS RAM is tight — re-verify before Phase 8, consider swap.
 4. n8n webhook has no auth on `/webhook/*` — add a shared-secret check before production traffic.
 5. Google Maps' DOM selectors (`workers/scraper/src/maps/*.ts`) are inherently fragile and will need upkeep as Google changes markup — this is normal maintenance, not a one-time bug.
+
+## Phase 9 review findings
+
+Two independent review passes (security-auditor and bug-fixer personas) ran against the full codebase before any VPS deploy. All six real findings were fixed:
+
+**Bugs:**
+1. `runJob` in `jobRunner.ts` had its initial `startedAt` save *outside* the try/catch — if that save (or any other) threw, the job stayed stuck in `"processing"` forever with no watchdog to recover it. Fixed: the whole body is now inside the try, and the failure-path save itself has a raw-`updateOne` fallback so a job can basically never get permanently stuck.
+2. Free-tier credit deduction didn't exist at all — the pre-flight check and the documented "admin can set a nonzero free-tier rate to cap usage" story were real, but nothing ever decremented `creditBalance.free` after a free job completed, so any such cap was silently unenforced. Fixed: `deductCredits` in `workers/scraper/src/credits.ts` is now tier-agnostic and called after both free and paid jobs via a shared `chargeForResults` helper.
+
+**Security:**
+3. **HIGH** — CSV/XLSX formula injection: scraped/enrichment field values (the latter sourced from arbitrary third-party business websites) flowed unsanitized into exported cells, so a value like `=HYPERLINK(...)` would execute as a live formula when a customer opened the file in Excel/Sheets. Fixed: `lib/export/columns.ts` now prefixes any value starting with `=+-@` (or a tab/CR) with a leading `'`, the standard mitigation.
+4. **MEDIUM** — the real n8n webhook URL (`n8n.agentvue.co.uk/...`) was committed in both `.env.example` files instead of a placeholder, publishing the location of a live, currently-unauthenticated, cost-incurring endpoint. Fixed: replaced with a generic placeholder in both files. The underlying gap (no shared-secret enforcement on the n8n side yet) is still open — see risk #4 below, unchanged.
+5. **LOW** — refresh-token hash comparison used `===` instead of a constant-time comparison. Fixed: added `timingSafeEqualHex` in `lib/auth/jwt.ts`, used in both `/api/auth/refresh` and `/api/auth/logout`.
+6. **LOW** — `job.error.stack` (server file paths/internals) was returned to any caller, including a job's own non-admin owner. Fixed: `lib/jobs.ts`'s `sanitizeJobForResponse` strips `error.stack` for non-admin callers in both `/api/jobs` and `/api/jobs/[id]`.
 
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 

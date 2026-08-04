@@ -7,13 +7,15 @@ import { isValidCategory } from "@/lib/scrape/categories";
 import { getTariff } from "@/lib/pricing";
 import type { PricingScrapeType } from "@/models/PricingTariff";
 import { logActivity, getClientIp } from "@/lib/activity";
+import { sanitizeJobForResponse } from "@/lib/jobs";
 
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req);
     await connectDB();
     const jobs = await ScrapeJob.find({ owner: user.id }).sort({ createdAt: -1 }).limit(100);
-    return NextResponse.json({ jobs });
+    const isAdmin = user.role === "admin";
+    return NextResponse.json({ jobs: jobs.map((j) => sanitizeJobForResponse(j, isAdmin)) });
   } catch (err) {
     return authErrorResponse(err);
   }

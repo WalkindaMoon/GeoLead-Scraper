@@ -1,26 +1,31 @@
 import { chromium } from "playwright";
 import mongoose, { Types } from "mongoose";
-import { IScrapeJob } from "./models/ScrapeJob";
+import ScrapeJob, { IScrapeJob } from "./models/ScrapeJob";
 import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
 import { enrichListing } from "./enrichment/enrichListing";
 import { searchPlacesText } from "./places/textSearch";
 import { getPlaceDetails } from "./places/placeDetails";
-import { deductPaidCredits } from "./credits";
+import { deductCredits } from "./credits";
 
 export async function runJob(job: IScrapeJob): Promise<void> {
-  // status was already flipped to 'processing' by the atomic claim in
-  // index.ts's poll loop — just record when actual work started.
-  job.startedAt = new Date();
-  await job.save();
-
   try {
+    // status was already flipped to 'processing' by the atomic claim in
+    // index.ts's poll loop — just record when actual work started. This save
+    // (and everything else) now lives INSIDE the try: if it throws, the job
+    // must still end up marked 'failed', not stuck in 'processing' forever.
+    job.startedAt = new Date();
+    await job.save();
+
+    let created: number;
     if (job.tier === "paid") {
-      await runPaidTierJob(job);
+      created = await runPaidTierJob(job);
     } else {
-      await runFreeTierJob(job);
+      created = await runFreeTierJob(job);
     }
+
+    await chargeForResults(job, created);
 
     job.status = "done";
     job.finishedAt = new Date();
@@ -34,12 +39,30 @@ export async function runJob(job: IScrapeJob): Promise<void> {
       at: new Date(),
     };
     job.finishedAt = new Date();
-    await job.save();
+
+    try {
+      await job.save();
+    } catch (saveErr) {
+      // The hydrated document's own save() is what's failing now — fall back
+      // to a raw, minimal update so this job can never stay stuck in
+      // 'processing' even if something about the full document is the
+      // problem (this is the actual fix for the "jobs stuck forever" bug).
+      console.error(`job.save() failed while marking job ${job.id} failed; forcing raw update:`, saveErr);
+      try {
+        await ScrapeJob.updateOne(
+          { _id: job._id },
+          { $set: { status: "failed", finishedAt: job.finishedAt, error: job.error } }
+        );
+      } catch (rawErr) {
+        console.error(`Raw update also failed for job ${job.id} — job will remain stuck:`, rawErr);
+      }
+    }
+
     await logJobCompletion(job);
   }
 }
 
-async function runFreeTierJob(job: IScrapeJob): Promise<void> {
+async function runFreeTierJob(job: IScrapeJob): Promise<number> {
   const center = job.search.center;
   if (!center) throw new Error("Job is missing a search center");
 
@@ -100,12 +123,14 @@ async function runFreeTierJob(job: IScrapeJob): Promise<void> {
       job.resultCount = created;
       await job.save();
     }
+
+    return created;
   } finally {
     await browser.close();
   }
 }
 
-async function runPaidTierJob(job: IScrapeJob): Promise<void> {
+async function runPaidTierJob(job: IScrapeJob): Promise<number> {
   const center = job.search.center;
   if (!center) throw new Error("Job is missing a search center");
 
@@ -166,33 +191,44 @@ async function runPaidTierJob(job: IScrapeJob): Promise<void> {
     await job.save();
   }
 
-  // Charge for what was actually delivered, not the pre-flight estimate
-  // computed at job-creation time.
+  return created;
+}
+
+/**
+ * Charges for what was actually delivered, not the pre-flight estimate
+ * computed at job-creation time. Shared by both tiers: free-tier tariffs
+ * default to 0 credits/result (deductCredits no-ops on amount<=0), but if an
+ * admin sets a nonzero free-tier rate via /admin/pricing to cap usage, this
+ * is what actually enforces it — without this call that cap was silently
+ * unenforced (the earlier bug this fixes).
+ */
+async function chargeForResults(job: IScrapeJob, created: number): Promise<void> {
   const tariffSnapshot = job.cost?.tariffSnapshot as { creditsPerUnit?: number } | undefined;
   const creditsPerUnit = tariffSnapshot?.creditsPerUnit ?? 0;
   const creditsCharged = creditsPerUnit * created;
   job.cost.creditsCharged = creditsCharged;
 
-  if (creditsCharged > 0) {
-    const deduction = await deductPaidCredits({
-      userId: job.owner,
-      amount: creditsCharged,
-      relatedJob: job._id as Types.ObjectId,
-      reason: `Paid-tier scrape job (${created} results)`,
-    });
+  if (creditsCharged <= 0) return;
 
-    if (!deduction.ok) {
-      // Results are already saved and legitimately produced — don't discard
-      // them. This is a rare edge case (balance passed the pre-flight check
-      // at creation but ran out before this job's own completion, e.g.
-      // another paid job for the same customer finished first). Surface it
-      // clearly so an admin can reconcile the balance manually.
-      console.error(`Credit deduction failed for job ${job.id}: ${deduction.reason}`);
-      job.error = {
-        message: `Job completed but credit deduction failed: ${deduction.reason}`,
-        at: new Date(),
-      };
-    }
+  const deduction = await deductCredits({
+    userId: job.owner,
+    tier: job.tier,
+    amount: creditsCharged,
+    relatedJob: job._id as Types.ObjectId,
+    reason: `${job.tier === "paid" ? "Paid" : "Free"}-tier scrape job (${created} results)`,
+  });
+
+  if (!deduction.ok) {
+    // Results are already saved and legitimately produced — don't discard
+    // them. Rare edge case (balance passed the pre-flight check at creation
+    // but ran out before this job's own completion, e.g. another job for the
+    // same customer finished first). Surface it clearly so an admin can
+    // reconcile the balance manually.
+    console.error(`Credit deduction failed for job ${job.id}: ${deduction.reason}`);
+    job.error = {
+      message: `Job completed but credit deduction failed: ${deduction.reason}`,
+      at: new Date(),
+    };
   }
 }
 
