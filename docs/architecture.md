@@ -6,8 +6,8 @@ Full design rationale lives in the original plan (kept for reference in project 
 
 | Phase | Deliverable | Status |
 |---|---|---|
-| 0 | Scaffold Next.js+TS app, `.claude/agents/*.md`, `CLAUDE.md`, `README.md`, Mongo connection, base Docker skeleton | In progress |
-| 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Not started |
+| 0 | Scaffold Next.js+TS app, `.claude/agents/*.md`, `CLAUDE.md`, `README.md`, Mongo connection, base Docker skeleton | Done |
+| 1 | Auth (login/refresh/logout), `User` model + admin user CRUD incl. `features` + credit grants, `seed-admin.ts` | Done (untested live — no local Mongo yet) |
 | 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Not started |
 | 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Not started |
 | 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Not started |
