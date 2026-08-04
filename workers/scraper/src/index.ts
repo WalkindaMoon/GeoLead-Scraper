@@ -5,7 +5,10 @@ import { runJob } from "./jobRunner";
 import { withLock } from "./concurrency";
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS) || 5000;
-const WORKER_ID = `worker-${process.pid}-${Date.now()}`;
+// HOSTNAME is Docker's short container ID — unique per worker container,
+// unlike process.pid which is typically 1 in every container and would
+// otherwise make two concurrent workers indistinguishable in job records/logs.
+const WORKER_ID = `worker-${process.env.HOSTNAME || process.pid}-${Date.now()}`;
 
 let shuttingDown = false;
 

@@ -122,6 +122,20 @@ Also built and verified live during this phase: the "GeoLead Enrichment" n8n wor
 
 **On true multi-job concurrency** (running 2+ scrapes at once instead of queuing): not implemented this phase — it's a cost/infrastructure decision, not just a code change. It would need (a) the poll loop in `index.ts` changed to claim N jobs and run N browser instances, and (b) roughly `N ×` a Chromium instance's RAM footprint (realistically 400-600MB each with the new resource-blocking, likely more before it) reserved on top of the fixed baseline above — on the *current* ~2.2GB headroom that's room for maybe one extra concurrent job (N=2) without touching other services or the VPS's plan, not more. Flagged for the user to decide rather than built unilaterally.
 
+## Phase 10.1: max-2 concurrent jobs (2026-08-04)
+
+User confirmed they wanted N=2 (e.g. 6 customers, 2 jobs can run simultaneously, a 3rd queues at 0% until one finishes).
+
+**Approach chosen**: horizontal scaling, not a poll-loop rewrite. `index.ts`'s `pollOnce()` already claims a job via an atomic `findOneAndUpdate({status:"pending"}, {status:"processing", ...})` — this is already race-safe across multiple processes reading the same collection, so running a *second, fully independent* instance of the same single-job worker gives exactly 2-way concurrency for free, with no changes to the claim logic, `jobRunner.ts`, or `concurrency.ts`'s per-process lock. The alternative (rewrite the loop to claim/run N jobs per process) was rejected: it's more code, harder to reason about failure isolation (one process now owns N browser instances instead of N processes each owning one), and the container-per-worker approach gives free memory isolation — one worker's Chromium instance running out of control can't starve the other's.
+
+**Changes**:
+- `docker-compose.prod.yml`: split the single `worker` service into `worker1`/`worker2`, both identical (same image, `mem_limit: 1024m`, `shm_size: "512m"`, `cpus: "1"`, `container_name: geolead_worker1`/`geolead_worker2`).
+- `workers/scraper/src/index.ts`: `WORKER_ID` now derives from `process.env.HOSTNAME` (Docker's per-container short ID) instead of `process.pid`, which is `1` in every container and would otherwise make two workers' job records/logs indistinguishable.
+- `workers/scraper/src/concurrency.ts`: comment updated to state plainly that this file only ever enforced one-job-per-*process*; system-wide concurrency is a deployment topology decision (how many worker containers are running), not something this file controls.
+- `CLAUDE.md` hard constraint #2 updated to describe the 2-worker model and to flag that raising past 2 needs a fresh RAM headroom check before adding a `worker3`.
+
+**Capacity impact**: two `1024m`-capped Chromium workers can together use up to ~2GB (observed single-worker usage under the new resource-blocking was ~780MB actual against a 1GB cap), against the ~2.2GB headroom measured in Phase 10 — this leaves a materially thinner safety margin for the other shared services (n8n, Whisper, Phonate sim-app, WordPress) than before. Not a blocker (still fits), but worth monitoring (`docker stats`, `free -h`) after real concurrent-customer usage, and is the reason `CLAUDE.md` now explicitly gates any `worker3` behind a re-audit rather than treating N as freely scalable.
+
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 
 `workers/scraper/src/models/{ScrapeJob,ScrapeResult}.ts` are hand-duplicated copies of `models/{ScrapeJob,ScrapeResult}.ts`, not imports — the worker is a separate Docker deployable whose build context (`workers/scraper/`) doesn't include the repo-root `models/` directory, and it has its own `mongoose` install. Both copies pin the same explicit `collection` name so they can never silently target different MongoDB collections, but **field changes to either schema must be applied to both files by hand**. If this becomes a real maintenance burden, the fix is a shared internal package (npm workspace) both services import — not attempted in v1 to keep the two deployables genuinely decoupled.

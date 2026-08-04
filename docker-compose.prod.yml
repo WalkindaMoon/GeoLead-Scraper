@@ -27,9 +27,19 @@ services:
       - mongo
     mem_limit: 512m
 
-  worker:
+  # Two independent worker instances, not one scaled service: each is the
+  # same single-job-at-a-time worker (see concurrency.ts), so running two
+  # containers caps system-wide concurrency at exactly 2 jobs — a 3rd
+  # customer's job queues at 0% until either instance frees up. This was a
+  # deliberate choice over rewriting the poll loop to claim N jobs per
+  # process: it reuses the already-race-safe atomic claim in index.ts
+  # unchanged (both instances polling the same collection can never claim
+  # the same job) and keeps each Chromium instance's memory fully isolated
+  # by the container boundary. Raising past 2 needs re-auditing host RAM
+  # headroom first — see docs/architecture.md's Phase 10 capacity audit.
+  worker1:
     build: ./workers/scraper
-    container_name: geolead_worker
+    container_name: geolead_worker1
     restart: always
     env_file: ./workers/scraper/.env
     depends_on:
@@ -40,6 +50,17 @@ services:
     # 512m matches Playwright's own Docker guidance; mem_limit raised in
     # step so the larger shm allocation (which counts against the cgroup
     # limit) still leaves Chromium its own working-set headroom.
+    shm_size: "512m"
+    mem_limit: 1024m
+    cpus: "1"
+
+  worker2:
+    build: ./workers/scraper
+    container_name: geolead_worker2
+    restart: always
+    env_file: ./workers/scraper/.env
+    depends_on:
+      - mongo
     shm_size: "512m"
     mem_limit: 1024m
     cpus: "1"
