@@ -101,6 +101,27 @@ The VPS deploy itself was the first time any of this code actually ran — no lo
 
 Also built and verified live during this phase: the "GeoLead Enrichment" n8n workflow (webhook → shared-secret check → Gemini via the existing `googlePalmApi` credential → JSON parse → respond), created via n8n's internal REST API (no browser automation available in this session) and confirmed end-to-end with both a valid test payload (correct structured extraction) and an invalid-secret payload (correctly rejected, never reached Gemini).
 
+## Phase 10: concurrent-job capacity investigation (2026-08-03)
+
+**Report**: two customers (Bangladesh target, Egypt target) submitted jobs close together; the second sat at 0% for 10+ minutes.
+
+**Root causes found, live, via `docker exec`/`docker stats`/log inspection (not assumption):**
+
+1. **By design, not a bug**: `workers/scraper/src/index.ts`'s poll loop claims and runs exactly one `ScrapeJob` at a time (see hard constraint #2 in `CLAUDE.md`). A second job genuinely queues behind the first — confirmed live, a job created 10 minutes after the first was still `status: "pending"`, 0% progress, exactly matching the report. This was a deliberate Phase-0 tradeoff given the VPS's RAM budget, documented up front — not a defect, but the actual customer-visible impact of it was worse than intended because of finding #2.
+2. **Actual bug**: the currently-processing job (Egypt, 50 max results) took 23+ minutes instead of the ~6 minutes a job that size normally takes, and the worker's logs showed **107 occurrences of Chromium `page.goto: Page crashed`** during that single run, each one silently absorbed by the existing per-listing `try/catch` in `jobRunner.ts` (so the job kept going but lost data rather than failing outright — worse than a loud failure, since it looked like "still running" rather than "broken"). Root cause: Docker's default `/dev/shm` is only 64MB (`docker exec geolead_worker df -h /dev/shm` confirmed `64M` total), and headless Chromium relies heavily on `/dev/shm` for shared memory when rendering JS-heavy SPAs like Google Maps — a well-known, classic Docker+Chromium failure mode. `docker stats` also showed the worker pinned at 700MiB/700MiB (its old `mem_limit`) and 107% CPU while this was happening, i.e. genuinely resource-saturated at its old cap, compounding the crashes.
+
+**Fix (this phase)**:
+- `docker-compose.prod.yml` / `docker-compose.yml`: added `shm_size: "512m"` to the `worker` service (Playwright's own Docker guidance) and raised `worker`'s `mem_limit` from `700m` to `1024m` on the prod compose file so the larger shm allocation — which counts against the container's memory cgroup — doesn't just re-starve Chromium's regular heap instead. Confirmed safe against host headroom (see capacity numbers below).
+- `workers/scraper/src/jobRunner.ts`: `chromium.launch` now passes `--disable-dev-shm-usage` as defense-in-depth (falls back to disk-backed `/tmp` if shm is ever undersized again), and the shared `page` now aborts `image`/`font`/`media` resource-type requests before any navigation — cuts per-page memory footprint and load time, since the scraper only ever reads text/attributes, never renders visually.
+
+**Capacity audit (numbers gathered live during this investigation):**
+- Host: 7.7GB total RAM, 6 CPU cores, 162GB free disk (disk is not a constraint).
+- At the time of checking, non-GeoLead containers (Phonate sim-app, n8n, WordPress, the AI-sales stack, Whisper STT) collectively held roughly 3.4GB+ of the box's RAM; ~2.2GB was available/free.
+- GeoLead's three containers: `geolead_mongo` (`mem_limit: 400m`), `geolead_web` (`512m`), `geolead_worker` (raised `700m` → `1024m` this phase, `cpus: "1"`).
+- The `1024m`/`512m` shm worker change fits comfortably inside the ~2.2GB available headroom with margin left for the other services.
+
+**On true multi-job concurrency** (running 2+ scrapes at once instead of queuing): not implemented this phase — it's a cost/infrastructure decision, not just a code change. It would need (a) the poll loop in `index.ts` changed to claim N jobs and run N browser instances, and (b) roughly `N ×` a Chromium instance's RAM footprint (realistically 400-600MB each with the new resource-blocking, likely more before it) reserved on top of the fixed baseline above — on the *current* ~2.2GB headroom that's room for maybe one extra concurrent job (N=2) without touching other services or the VPS's plan, not more. Flagged for the user to decide rather than built unilaterally.
+
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 
 `workers/scraper/src/models/{ScrapeJob,ScrapeResult}.ts` are hand-duplicated copies of `models/{ScrapeJob,ScrapeResult}.ts`, not imports — the worker is a separate Docker deployable whose build context (`workers/scraper/`) doesn't include the repo-root `models/` directory, and it has its own `mongoose` install. Both copies pin the same explicit `collection` name so they can never silently target different MongoDB collections, but **field changes to either schema must be applied to both files by hand**. If this becomes a real maintenance burden, the fix is a shared internal package (npm workspace) both services import — not attempted in v1 to keep the two deployables genuinely decoupled.

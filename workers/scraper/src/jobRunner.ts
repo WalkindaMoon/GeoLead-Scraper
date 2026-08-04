@@ -68,9 +68,31 @@ async function runFreeTierJob(job: IScrapeJob): Promise<number> {
 
   // Only the free tier ever launches a browser — the paid tier is pure HTTP
   // (Places API), which matters on this box's tight RAM budget.
-  const browser = await chromium.launch({ headless: true });
+  //
+  // --disable-dev-shm-usage: defense-in-depth alongside the compose-level
+  // shm_size bump. Docker's default /dev/shm is only 64MB, which Chromium's
+  // renderer reliably exhausts on JS-heavy SPAs like Google Maps, crashing
+  // pages mid-scrape ("Page crashed") — this makes Chromium fall back to
+  // disk-backed /tmp instead of shm if shm is ever undersized again.
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--disable-dev-shm-usage"],
+  });
   try {
     const page = await browser.newPage();
+
+    // Block heavy, unneeded asset types by resource type (Maps' asset URLs
+    // rarely have clean extensions, so matching on Playwright's resourceType
+    // is more reliable than a URL regex) — cuts Chromium's per-page memory
+    // footprint and page-load time; we only ever read text/attributes.
+    await page.route("**/*", (route) => {
+      const type = route.request().resourceType();
+      if (type === "image" || type === "font" || type === "media") {
+        return route.abort();
+      }
+      return route.continue();
+    });
+
     const query =
       [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
 

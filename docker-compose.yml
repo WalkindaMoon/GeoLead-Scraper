@@ -20,6 +20,9 @@ services:
     env_file: ./workers/scraper/.env
     depends_on:
       - mongo
+    # Docker's default 64MB /dev/shm starves headless Chromium on JS-heavy
+    # pages like Google Maps — see docker-compose.prod.yml for the full note.
+    shm_size: "512m"
 
 volumes:
   mongo_data:

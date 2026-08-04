@@ -34,7 +34,14 @@ services:
     env_file: ./workers/scraper/.env
     depends_on:
       - mongo
-    mem_limit: 700m
+    # Docker's default /dev/shm is 64MB, which headless Chromium reliably
+    # exhausts rendering JS-heavy SPAs like Google Maps ("Page crashed"
+    # errors, silently swallowed per-listing — lost data, not a failed job).
+    # 512m matches Playwright's own Docker guidance; mem_limit raised in
+    # step so the larger shm allocation (which counts against the cgroup
+    # limit) still leaves Chromium its own working-set headroom.
+    shm_size: "512m"
+    mem_limit: 1024m
     cpus: "1"
 
 volumes:
