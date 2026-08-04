@@ -21,7 +21,9 @@ export function proxy(req: NextRequest) {
   if (isAdminRoute && payload.role !== "admin") {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
-  if (isDashboardRoute && payload.role !== "customer") {
+  // Admins can also use the customer-facing dashboard (test-drive the
+  // product, run their own jobs) -- only block roles that are neither.
+  if (isDashboardRoute && payload.role !== "customer" && payload.role !== "admin") {
     return NextResponse.redirect(new URL("/admin", req.url));
   }
 

@@ -42,6 +42,11 @@ export default function NewJobPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [locationQuery, setLocationQuery] = useState("");
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeResults, setGeocodeResults] = useState<{ lat: number; lng: number; displayName: string }[]>([]);
+  const [geocodeError, setGeocodeError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     const [meRes, catRes] = await Promise.all([fetch("/api/me"), fetch("/api/categories")]);
     const me = await meRes.json();
@@ -71,6 +76,37 @@ export default function NewJobPage() {
 
   function toggleField(field: ScrapeField) {
     setSelectedFields((prev) => (prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]));
+  }
+
+  async function handleLocationSearch(e: FormEvent) {
+    e.preventDefault();
+    if (!locationQuery.trim()) return;
+    setGeocoding(true);
+    setGeocodeError(null);
+    setGeocodeResults([]);
+    try {
+      const res = await fetch(`/api/geocode?q=${encodeURIComponent(locationQuery.trim())}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Location search failed");
+      if (!data.results || data.results.length === 0) {
+        setGeocodeError("No matching location found — try a different search");
+        return;
+      }
+      if (data.results.length === 1) {
+        setCenter({ lat: data.results[0].lat, lng: data.results[0].lng });
+      } else {
+        setGeocodeResults(data.results);
+      }
+    } catch (err) {
+      setGeocodeError(err instanceof Error ? err.message : "Location search failed");
+    } finally {
+      setGeocoding(false);
+    }
+  }
+
+  function pickGeocodeResult(result: { lat: number; lng: number }) {
+    setCenter({ lat: result.lat, lng: result.lng });
+    setGeocodeResults([]);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -135,7 +171,41 @@ export default function NewJobPage() {
         )}
 
         <div>
-          <label>Search area (click the map to move the pin)</label>
+          <label>Search area</label>
+          <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 8 }}>
+            <input
+              type="text"
+              placeholder="Type a location, e.g. &quot;Manchester, UK&quot; or a postcode"
+              value={locationQuery}
+              onChange={(e) => setLocationQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleLocationSearch(e);
+              }}
+              style={{ flex: 1 }}
+            />
+            <button type="button" onClick={handleLocationSearch} disabled={geocoding}>
+              {geocoding ? "Searching…" : "Search"}
+            </button>
+          </div>
+          {geocodeError && <p style={{ color: "crimson", marginTop: 0 }}>{geocodeError}</p>}
+          {geocodeResults.length > 0 && (
+            <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", border: "1px solid #ddd" }}>
+              {geocodeResults.map((r, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => pickGeocodeResult(r)}
+                    style={{ display: "block", width: "100%", textAlign: "left", padding: 8 }}
+                  >
+                    {r.displayName}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p style={{ color: "#666", marginTop: 0, fontSize: 13 }}>
+            Or click the map directly to move the pin.
+          </p>
           <MapPicker center={center} radiusMeters={radiusMeters} onChange={setCenter} />
           <label style={{ display: "block", marginTop: 8 }}>
             Radius: {(radiusMeters / 1000).toFixed(1)} km

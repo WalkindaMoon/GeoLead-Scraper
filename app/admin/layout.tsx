@@ -19,6 +19,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <li>
             <Link href="/admin/activity">Activity</Link>
           </li>
+          <li style={{ marginTop: 8, borderTop: "1px solid #ddd", paddingTop: 8 }}>
+            <Link href="/dashboard">Customer view →</Link>
+          </li>
         </ul>
       </nav>
       <main style={{ flex: 1, padding: 24 }}>{children}</main>
