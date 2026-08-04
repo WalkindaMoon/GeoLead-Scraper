@@ -10,6 +10,11 @@ services:
       - "127.0.0.1:27018:27017"
     volumes:
       - geolead_mongo_data:/data/db
+    # Mongo auto-sizes its WiredTiger cache off available host RAM by
+    # default, which is dangerous on a box this tight on memory — cap it
+    # explicitly (mongo respects the cgroup limit and sizes its cache down
+    # accordingly).
+    mem_limit: 400m
 
   web:
     build: .
