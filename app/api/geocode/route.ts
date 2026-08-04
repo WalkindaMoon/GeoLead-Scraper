@@ -9,9 +9,15 @@ export type GeocodeResult = {
   suggestedRadiusMeters: number;
 };
 
-const MIN_RADIUS_M = 200;
 const MAX_RADIUS_M = 20000;
 const DEFAULT_RADIUS_M = 2000;
+// Floor for the *auto-suggested* radius specifically (the wizard's slider
+// still allows going down to 200m manually). A bounding box from a precise
+// street/POI match can be tiny, and this product's use case is area-level
+// lead generation, not pinpoint address lookup -- auto-narrowing to fit a
+// single street would silently work against "I want it wide to get more
+// data," which is the whole point of picking an area in the first place.
+const AREA_SEARCH_MIN_RADIUS_M = 1500;
 
 // Soft bias toward the UK — most real usage so far is UK-focused (VPS, test
 // data, the customer asking for this). `viewbox` without `bounded=1` is a
@@ -46,16 +52,25 @@ function suggestedRadiusFromBoundingBox(boundingbox?: [string, string, string, s
 
   const radius = diagonalM / 2;
   if (!Number.isFinite(radius) || radius <= 0) return DEFAULT_RADIUS_M;
-  return Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(radius)));
+  return Math.min(MAX_RADIUS_M, Math.max(AREA_SEARCH_MIN_RADIUS_M, Math.round(radius)));
 }
 
 function mapResults(data: NominatimRawResult[]): GeocodeResult[] {
-  return data.map((d) => ({
+  const results = data.map((d) => ({
     lat: parseFloat(d.lat),
     lng: parseFloat(d.lon),
     displayName: d.display_name,
     suggestedRadiusMeters: suggestedRadiusFromBoundingBox(d.boundingbox),
   }));
+
+  // Nominatim's own relevance ranking put a specific POI/street match (a
+  // tiny bounding box) ahead of the actual district/neighbourhood entry for
+  // the same search text in real testing (e.g. "Upton Park" matched a named
+  // landmark on a specific street before the district itself). All of these
+  // are already text-relevant hits for the query — re-ranking the relevant
+  // set by size surfaces the "whole area" interpretation first, which is
+  // what this product's lead-gen use case wants by default.
+  return results.sort((a, b) => b.suggestedRadiusMeters - a.suggestedRadiusMeters);
 }
 
 async function geocodeViaLocationIq(query: string, apiKey: string): Promise<GeocodeResult[]> {

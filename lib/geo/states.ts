@@ -83,8 +83,67 @@ export const AUSTRALIA_STATES: string[] = [
   "Western Australia",
 ];
 
+// Ceremonial/ metropolitan counties + the three other home nations — picking
+// one of these narrows the search the way a US state does. Without this list
+// the state field was free text, and a specific street name typed there
+// (e.g. "Green Street") got concatenated into the query and resolved to a
+// pinpoint address instead of the intended neighbourhood — this list exists
+// specifically so a UK search stays at "which broad area" rather than
+// silently drilling down to a street/postcode.
+export const UK_COUNTIES: string[] = [
+  "Bedfordshire",
+  "Berkshire",
+  "Buckinghamshire",
+  "Cambridgeshire",
+  "Cheshire",
+  "Cornwall",
+  "Cumbria",
+  "Derbyshire",
+  "Devon",
+  "Dorset",
+  "County Durham",
+  "East Sussex",
+  "Essex",
+  "Gloucestershire",
+  "Greater London",
+  "Greater Manchester",
+  "Hampshire",
+  "Herefordshire",
+  "Hertfordshire",
+  "Isle of Wight",
+  "Kent",
+  "Lancashire",
+  "Leicestershire",
+  "Lincolnshire",
+  "Merseyside",
+  "Norfolk",
+  "North Yorkshire",
+  "Northamptonshire",
+  "Northumberland",
+  "Nottinghamshire",
+  "Oxfordshire",
+  "Rutland",
+  "Shropshire",
+  "Somerset",
+  "South Yorkshire",
+  "Staffordshire",
+  "Suffolk",
+  "Surrey",
+  "Tyne and Wear",
+  "Warwickshire",
+  "West Midlands",
+  "West Sussex",
+  "West Yorkshire",
+  "Wiltshire",
+  "Worcestershire",
+  "Scotland",
+  "Wales",
+  "Northern Ireland",
+];
+
 export const STATES_BY_COUNTRY: Record<string, string[]> = {
   "United States": US_STATES,
   Canada: CANADA_PROVINCES,
   Australia: AUSTRALIA_STATES,
+  "United Kingdom": UK_COUNTIES,
 };

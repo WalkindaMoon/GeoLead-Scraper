@@ -338,7 +338,11 @@ export default function NewJobPage() {
                       fontSize: "0.875rem",
                     }}
                   >
-                    {r.displayName}
+                    <div>{r.displayName}</div>
+                    <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 2 }}>
+                      ~{(r.suggestedRadiusMeters / 1000).toFixed(1)} km radius
+                      {r.suggestedRadiusMeters <= 1500 ? " — likely a specific address, not a wide area" : ""}
+                    </div>
                   </button>
                 </li>
               ))}
