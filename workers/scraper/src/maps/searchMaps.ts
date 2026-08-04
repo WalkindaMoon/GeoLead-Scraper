@@ -4,6 +4,7 @@
 // When it breaks, that's a bug-fixer job: reproduce against a failed
 // ScrapeJob's error field, then adjust the selectors below.
 import type { Page } from "playwright";
+import { acceptGoogleConsentIfPresent } from "./googleConsent";
 
 export type MapsSearchResult = {
   href: string;
@@ -18,6 +19,7 @@ export async function searchMaps(
   const url = `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${lat},${lng},${zoom}z`;
 
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await acceptGoogleConsentIfPresent(page);
 
   const feedSelector = 'div[role="feed"]';
   await page.waitForSelector(feedSelector, { timeout: 15000 }).catch(() => null);

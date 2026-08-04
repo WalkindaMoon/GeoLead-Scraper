@@ -14,7 +14,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Done (Places API calls untested against a real `GOOGLE_PLACES_API_KEY` — verify field names against Google's current docs before production use; run `seed-pricing.ts` before the paid tier is usable) |
 | 6 | Streaming CSV/XLSX export | Done (untested live — the streaming plumbing, i.e. `exceljs`'s `WorkbookWriter` + `PassThrough`, and `Readable.toWeb` bridging into a Next.js `Response`, follows documented patterns but hasn't been run against real data yet) |
 | 7 | Activity log + customer billing/ledger view | Done (untested live) |
-| 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | Not started |
+| 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | **Live** at https://scraper.agentvue.co.uk — see "Phase 8 deploy notes" below for the real bugs this surfaced (all fixed) |
 | 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Done — see "Phase 9 review findings" below for what was found and fixed |
 
 *(Documented for later, not built now)*: Stripe self-serve billing; Redis+BullMQ if job volume outgrows single-worker polling.
@@ -66,8 +66,8 @@ All fields optional; `confidence` must be `"low"`, `"medium"`, or `"high"` (defa
 1. Google's ToS — free-tier Maps scraping is against it; Places API tier exists as the compliant fallback.
 2. GDPR/PECR on owner enrichment — always keep it labeled unverified/best-effort; platform ToS pushes end-use compliance to the customer.
 3. VPS RAM is tight — re-verify before Phase 8, consider swap.
-4. n8n webhook has no auth on `/webhook/*` — add a shared-secret check before production traffic.
-5. Google Maps' DOM selectors (`workers/scraper/src/maps/*.ts`) are inherently fragile and will need upkeep as Google changes markup — this is normal maintenance, not a one-time bug.
+4. ~~n8n webhook has no auth on `/webhook/*`~~ — **fixed during Phase 8 deploy**: the live "GeoLead Enrichment" n8n workflow validates `X-Shared-Secret` in its first Code node and throws (no Gemini call, no data returned) on any mismatch — verified live: a wrong-secret request produces an `error` execution and never reaches Gemini.
+5. Google Maps' DOM selectors (`workers/scraper/src/maps/*.ts`) are inherently fragile and will need upkeep as Google changes markup — this is normal maintenance, not a one-time bug. First real instance of this hit on the very first live deploy test (see Phase 8 deploy notes below) and is already fixed.
 
 ## Phase 9 review findings
 
@@ -79,9 +79,22 @@ Two independent review passes (security-auditor and bug-fixer personas) ran agai
 
 **Security:**
 3. **HIGH** — CSV/XLSX formula injection: scraped/enrichment field values (the latter sourced from arbitrary third-party business websites) flowed unsanitized into exported cells, so a value like `=HYPERLINK(...)` would execute as a live formula when a customer opened the file in Excel/Sheets. Fixed: `lib/export/columns.ts` now prefixes any value starting with `=+-@` (or a tab/CR) with a leading `'`, the standard mitigation.
-4. **MEDIUM** — the real n8n webhook URL (`n8n.agentvue.co.uk/...`) was committed in both `.env.example` files instead of a placeholder, publishing the location of a live, currently-unauthenticated, cost-incurring endpoint. Fixed: replaced with a generic placeholder in both files. The underlying gap (no shared-secret enforcement on the n8n side yet) is still open — see risk #4 below, unchanged.
+4. **MEDIUM** — the real n8n webhook URL (`n8n.agentvue.co.uk/...`) was committed in both `.env.example` files instead of a placeholder, publishing the location of a live, currently-unauthenticated, cost-incurring endpoint. Fixed: replaced with a generic placeholder in both files. The underlying gap (no shared-secret enforcement on the n8n side) was fixed separately during Phase 8 — see risk #4 above.
 5. **LOW** — refresh-token hash comparison used `===` instead of a constant-time comparison. Fixed: added `timingSafeEqualHex` in `lib/auth/jwt.ts`, used in both `/api/auth/refresh` and `/api/auth/logout`.
 6. **LOW** — `job.error.stack` (server file paths/internals) was returned to any caller, including a job's own non-admin owner. Fixed: `lib/jobs.ts`'s `sanitizeJobForResponse` strips `error.stack` for non-admin callers in both `/api/jobs` and `/api/jobs/[id]`.
+
+## Phase 8 deploy notes
+
+The VPS deploy itself was the first time any of this code actually ran — no local Docker/MongoDB existed on the dev machine through Phases 1-9. It surfaced six real, previously-undetected bugs, all fixed same-session:
+
+1. Root `tsconfig.json`'s `include: ["**/*.ts", ...]` pulled `workers/scraper/**` into the web app's TypeScript project, which depends on packages (`playwright`) not installed in the web image's `node_modules`. Passed every local build only because `workers/scraper/node_modules` happened to already exist on the dev machine. Fixed: excluded `workers` in `tsconfig.json` and `eslint.config.mjs`.
+2. `workers/scraper/Dockerfile`'s runner stage never copied `package.json`, so Node had nothing to read `"type"` from. Fixed: added the copy.
+3. The worker used `"type": "module"` + `module: "ESNext"`, so `tsc` left relative imports extension-less (`from "./db"`), which native Node's ESM loader rejects (`ERR_MODULE_NOT_FOUND`) — correct for `tsx` (dev mode) but not for `node dist/index.js` (Docker). Fixed: switched the worker to CommonJS (no actual need for ESM here).
+4. `playwright` was a caret range (`^1.48.0`) in `package.json` while the Dockerfile's base image was hardcoded to `v1.48.0-jammy` — npm resolved 1.62.1, and Playwright requires the npm package and browser binaries to match exactly (`browserType.launch: Executable doesn't exist`). Fixed: pinned the exact version in both places.
+5. Mongoose (v9) deprecated `findOneAndUpdate`'s `{ new: true }` option in favor of `{ returnDocument: 'after' }` — the worker's 5-second poll loop was spamming the deprecation warning into logs forever. Fixed in all three call sites.
+6. **The actual scraper, once running**, hit Google's EU/UK cookie-consent interstitial (`consent.google.com`) on every request from this VPS's UK IP — `searchMaps` was silently landing on "Before you continue to Google Maps" instead of any real results (job completed successfully with 0 results, no error). Diagnosed with a one-off Playwright script run directly in the container (screenshot + button-text dump), fixed with `workers/scraper/src/maps/googleConsent.ts`: detects the interstitial and clicks "Accept all" once per page/context, called from both `searchMaps.ts` and defensively from `scrapeListing.ts`. Verified live: after the fix, the same search URL correctly returns real listing links.
+
+Also built and verified live during this phase: the "GeoLead Enrichment" n8n workflow (webhook → shared-secret check → Gemini via the existing `googlePalmApi` credential → JSON parse → respond), created via n8n's internal REST API (no browser automation available in this session) and confirmed end-to-end with both a valid test payload (correct structured extraction) and an invalid-secret payload (correctly rejected, never reached Gemini).
 
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 

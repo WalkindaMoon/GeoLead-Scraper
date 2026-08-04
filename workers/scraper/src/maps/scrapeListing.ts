@@ -1,6 +1,7 @@
 // Same fragility caveat as searchMaps.ts — selectors here are best-effort and
 // will need upkeep as Google changes its markup.
 import type { Page } from "playwright";
+import { acceptGoogleConsentIfPresent } from "./googleConsent";
 
 export type ScrapedListing = {
   businessName?: string;
@@ -26,6 +27,9 @@ async function attrOrUndefined(page: Page, selector: string, attr: string): Prom
 
 export async function scrapeListing(page: Page, url: string): Promise<ScrapedListing> {
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+  // Defensive — searchMaps already accepts this once per page/context, but
+  // cheap to guard here too in case cookies didn't persist for some reason.
+  await acceptGoogleConsentIfPresent(page);
   await page.waitForSelector("h1", { timeout: 15000 }).catch(() => null);
 
   const businessName = (await page.locator("h1").first().textContent().catch(() => null))?.trim() || undefined;
