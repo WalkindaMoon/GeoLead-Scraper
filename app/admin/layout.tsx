@@ -14,7 +14,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <span>GeoLead</span>
         </div>
         <nav style={{ flex: 1 }}>
-          <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
+          <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
             <li>
               <Link href="/admin">Overview</Link>
             </li>

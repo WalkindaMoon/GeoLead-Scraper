@@ -15,7 +15,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <span>GeoLead</span>
         </div>
         <nav style={{ flex: 1 }}>
-          <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
+          <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
             <li>
               <Link href="/dashboard">Overview</Link>
             </li>

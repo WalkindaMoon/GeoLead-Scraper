@@ -118,11 +118,13 @@ h2 {
 }
 
 .sidebar a {
+  display: block;
   color: #cbd5e1;
-  padding: 9px 12px;
+  padding: 11px 12px;
   border-radius: var(--radius-sm);
   font-size: 0.9rem;
   font-weight: 500;
+  line-height: 1.2;
   transition: background 0.15s, color 0.15s;
 }
 .sidebar a:hover {
