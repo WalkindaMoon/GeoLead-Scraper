@@ -1,9 +1,11 @@
 import Link from "next/link";
+import SessionKeepAlive from "@/app/SessionKeepAlive";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   // Role gating is enforced by proxy.ts (matcher: /admin/:path*).
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
+      <SessionKeepAlive />
       <nav style={{ width: 200, borderRight: "1px solid #ddd", padding: 16 }}>
         <h2 style={{ fontSize: 16 }}>Admin</h2>
         <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
