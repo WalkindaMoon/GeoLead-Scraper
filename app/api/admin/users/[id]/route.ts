@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import User from "@/models/User";
 import { requireRole, authErrorResponse } from "@/lib/auth/guard";
+import { recordCreditAdjustment } from "@/lib/credits";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireRole(req, "admin");
+    const admin = await requireRole(req, "admin");
     const { id } = await params;
 
     const body = await req.json().catch(() => null);
@@ -22,15 +23,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     // This is an admin-set absolute balance (single actor, idempotent "set"),
-    // not the high-concurrency job-spend deduction path — that one (added in
-    // Phase 5) uses an atomic findOneAndUpdate with a balance-check filter.
+    // not the high-concurrency job-spend deduction path — that one lives in
+    // the worker (workers/scraper/src/credits.ts) and uses an atomic
+    // findOneAndUpdate with a balance-check filter. Each edit here is still
+    // logged as a CreditTransaction so there's a real audit trail.
+    const creditDeltas: { free: number; paid: number } = { free: 0, paid: 0 };
     if (body.creditBalance && typeof body.creditBalance === "object") {
       const { free, paid } = body.creditBalance as Record<string, unknown>;
       if (typeof free === "number" && Number.isFinite(free)) {
-        user.creditBalance.free = Math.max(0, free);
+        const next = Math.max(0, free);
+        creditDeltas.free = next - user.creditBalance.free;
+        user.creditBalance.free = next;
       }
       if (typeof paid === "number" && Number.isFinite(paid)) {
-        user.creditBalance.paid = Math.max(0, paid);
+        const next = Math.max(0, paid);
+        creditDeltas.paid = next - user.creditBalance.paid;
+        user.creditBalance.paid = next;
       }
     }
 
@@ -58,6 +66,25 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     await user.save();
+
+    if (creditDeltas.free !== 0) {
+      await recordCreditAdjustment({
+        userId: user.id,
+        tier: "free",
+        delta: creditDeltas.free,
+        balanceAfter: user.creditBalance.free,
+        performedBy: admin.id,
+      });
+    }
+    if (creditDeltas.paid !== 0) {
+      await recordCreditAdjustment({
+        userId: user.id,
+        tier: "paid",
+        delta: creditDeltas.paid,
+        balanceAfter: user.creditBalance.paid,
+        performedBy: admin.id,
+      });
+    }
 
     return NextResponse.json({
       user: {

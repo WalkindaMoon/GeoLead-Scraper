@@ -19,14 +19,18 @@ type Features = {
   rateLimitJobsPerDay: number;
 };
 
+type CreditBalance = { free: number; paid: number };
+
 const DEFAULT_CENTER = { lat: 51.5074, lng: -0.1278 }; // London
 
 export default function NewJobPage() {
   const router = useRouter();
   const [features, setFeatures] = useState<Features | null>(null);
+  const [creditBalance, setCreditBalance] = useState<CreditBalance | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [tier, setTier] = useState<"free" | "paid">("free");
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [radiusMeters, setRadiusMeters] = useState(2000);
   const [category, setCategory] = useState("");
@@ -43,9 +47,13 @@ export default function NewJobPage() {
     const me = await meRes.json();
     const cats = await catRes.json();
     setFeatures(me.user?.features ?? null);
+    setCreditBalance(me.user?.creditBalance ?? null);
     setCategories(cats.categories ?? []);
     if (me.user?.features?.maxResultsPerJob) {
       setMaxResults(Math.min(50, me.user.features.maxResultsPerJob));
+    }
+    if (!me.user?.features?.allowFreeTier && me.user?.features?.allowPaidTier) {
+      setTier("paid");
     }
     setLoading(false);
   }, []);
@@ -84,7 +92,7 @@ export default function NewJobPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tier: "free",
+          tier,
           search: { mode: "area", category, subCategory: subCategory || undefined, center, radiusMeters },
           requestedFields: selectedFields,
           enrichmentRequested,
@@ -103,14 +111,29 @@ export default function NewJobPage() {
 
   if (loading) return <p>Loading…</p>;
 
-  if (features && !features.allowFreeTier) {
-    return <p>Free-tier scraping isn&apos;t enabled for your account yet — contact your admin.</p>;
+  if (features && !features.allowFreeTier && !features.allowPaidTier) {
+    return <p>Scraping isn&apos;t enabled for your account yet — contact your admin.</p>;
   }
 
   return (
     <div style={{ maxWidth: 720 }}>
       <h1>New scrape job</h1>
+      {creditBalance && (
+        <p style={{ color: "#666" }}>
+          Credits — free: {creditBalance.free}, paid: {creditBalance.paid}
+        </p>
+      )}
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {features?.allowFreeTier && features?.allowPaidTier && (
+          <label>
+            Tier
+            <select value={tier} onChange={(e) => setTier(e.target.value as "free" | "paid")}>
+              <option value="free">Free — Google Maps scrape</option>
+              <option value="paid">Paid — Google Places API (uses paid credits)</option>
+            </select>
+          </label>
+        )}
+
         <div>
           <label>Search area (click the map to move the pin)</label>
           <MapPicker center={center} radiusMeters={radiusMeters} onChange={setCenter} />

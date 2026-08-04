@@ -1,9 +1,13 @@
 import { chromium } from "playwright";
+import { Types } from "mongoose";
 import { IScrapeJob } from "./models/ScrapeJob";
 import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
 import { enrichListing } from "./enrichment/enrichListing";
+import { searchPlacesText } from "./places/textSearch";
+import { getPlaceDetails } from "./places/placeDetails";
+import { deductPaidCredits } from "./credits";
 
 export async function runJob(job: IScrapeJob): Promise<void> {
   // status was already flipped to 'processing' by the atomic claim in
@@ -11,30 +15,39 @@ export async function runJob(job: IScrapeJob): Promise<void> {
   job.startedAt = new Date();
   await job.save();
 
-  if (job.tier === "paid") {
-    // Places API integration lands in Phase 5 — nothing should reach here yet
-    // since /api/jobs rejects paid-tier job creation until then.
-    job.status = "failed";
-    job.error = { message: "Paid tier is not implemented yet", at: new Date() };
+  try {
+    if (job.tier === "paid") {
+      await runPaidTierJob(job);
+    } else {
+      await runFreeTierJob(job);
+    }
+
+    job.status = "done";
     job.finishedAt = new Date();
     await job.save();
-    return;
+  } catch (err) {
+    job.status = "failed";
+    job.error = {
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : undefined,
+      at: new Date(),
+    };
+    job.finishedAt = new Date();
+    await job.save();
   }
+}
 
+async function runFreeTierJob(job: IScrapeJob): Promise<void> {
   const center = job.search.center;
-  if (!center) {
-    job.status = "failed";
-    job.error = { message: "Job is missing a search center", at: new Date() };
-    job.finishedAt = new Date();
-    await job.save();
-    return;
-  }
+  if (!center) throw new Error("Job is missing a search center");
 
+  // Only the free tier ever launches a browser — the paid tier is pure HTTP
+  // (Places API), which matters on this box's tight RAM budget.
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
-
-    const query = [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
+    const query =
+      [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
 
     const listings = await searchMaps(page, {
       query,
@@ -85,20 +98,98 @@ export async function runJob(job: IScrapeJob): Promise<void> {
       job.resultCount = created;
       await job.save();
     }
-
-    job.status = "done";
-    job.finishedAt = new Date();
-    await job.save();
-  } catch (err) {
-    job.status = "failed";
-    job.error = {
-      message: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? err.stack : undefined,
-      at: new Date(),
-    };
-    job.finishedAt = new Date();
-    await job.save();
   } finally {
     await browser.close();
+  }
+}
+
+async function runPaidTierJob(job: IScrapeJob): Promise<void> {
+  const center = job.search.center;
+  if (!center) throw new Error("Job is missing a search center");
+
+  const query = [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
+
+  const searchResults = await searchPlacesText({
+    query,
+    lat: center.lat,
+    lng: center.lng,
+    radiusMeters: job.search.radiusMeters ?? 5000,
+    maxResults: job.limits.maxResults,
+  });
+
+  job.progress.matched = searchResults.length;
+  await job.save();
+
+  let scanned = 0;
+  let created = 0;
+
+  for (const result of searchResults) {
+    try {
+      const details = await getPlaceDetails(result.placeId, job.requestedFields);
+
+      let enrichment: IScrapeResultEnrichment = { attempted: false };
+      if (job.enrichmentRequested && details.website) {
+        enrichment = await enrichListing({ businessName: details.businessName, website: details.website });
+        if (enrichment.attempted) {
+          job.progress.enriched += 1;
+        }
+      }
+
+      await ScrapeResult.create({
+        job: job._id,
+        owner: job.owner,
+        source: "places_api",
+        businessName: details.businessName,
+        category: details.category,
+        address: details.address,
+        phone: details.phone,
+        website: details.website,
+        rating: details.rating,
+        reviewCount: details.reviewCount,
+        priceLevel: details.priceLevel,
+        location: details.location,
+        googleMapsUrl: details.googleMapsUrl,
+        placeId: details.placeId,
+        enrichment,
+      });
+      created++;
+    } catch (err) {
+      console.error(`Failed to fetch place details for ${result.placeId}:`, err);
+    }
+
+    scanned++;
+    job.progress.scanned = scanned;
+    job.progress.percent = searchResults.length > 0 ? Math.round((scanned / searchResults.length) * 100) : 100;
+    job.resultCount = created;
+    await job.save();
+  }
+
+  // Charge for what was actually delivered, not the pre-flight estimate
+  // computed at job-creation time.
+  const tariffSnapshot = job.cost?.tariffSnapshot as { creditsPerUnit?: number } | undefined;
+  const creditsPerUnit = tariffSnapshot?.creditsPerUnit ?? 0;
+  const creditsCharged = creditsPerUnit * created;
+  job.cost.creditsCharged = creditsCharged;
+
+  if (creditsCharged > 0) {
+    const deduction = await deductPaidCredits({
+      userId: job.owner,
+      amount: creditsCharged,
+      relatedJob: job._id as Types.ObjectId,
+      reason: `Paid-tier scrape job (${created} results)`,
+    });
+
+    if (!deduction.ok) {
+      // Results are already saved and legitimately produced — don't discard
+      // them. This is a rare edge case (balance passed the pre-flight check
+      // at creation but ran out before this job's own completion, e.g.
+      // another paid job for the same customer finished first). Surface it
+      // clearly so an admin can reconcile the balance manually.
+      console.error(`Credit deduction failed for job ${job.id}: ${deduction.reason}`);
+      job.error = {
+        message: `Job completed but credit deduction failed: ${deduction.reason}`,
+        at: new Date(),
+      };
+    }
   }
 }

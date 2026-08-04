@@ -89,7 +89,10 @@ const UserSchema = new Schema<IUser>(
     lastLoginAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
-  { timestamps: true }
+  // Explicit name: the worker has its own minimal duplicate of this schema
+  // (workers/scraper/src/models/User.ts, credit fields only) for atomic
+  // credit deduction — pin both to the same collection.
+  { timestamps: true, collection: "users" }
 );
 
 const User = (models.User as Model<IUser>) || model<IUser>("User", UserSchema);

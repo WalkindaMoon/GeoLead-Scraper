@@ -13,6 +13,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <li>
             <Link href="/admin/users">Users</Link>
           </li>
+          <li>
+            <Link href="/admin/pricing">Pricing</Link>
+          </li>
         </ul>
       </nav>
       <main style={{ flex: 1, padding: 24 }}>{children}</main>

@@ -34,6 +34,12 @@ To seed an initial admin user:
 npx tsx scripts/seed-admin.ts
 ```
 
+To seed default pricing tariffs (free tier = 0 credits, paid tier = 2 credits/result):
+
+```bash
+npx tsx scripts/seed-pricing.ts
+```
+
 ## Environment variables
 
 See `.env.example` for the full list. At minimum you'll need `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `GOOGLE_PLACES_API_KEY` (paid tier), `N8N_ENRICHMENT_WEBHOOK_URL` (owner enrichment), `LOCATIONIQ_API_KEY` (geocoding), and `MAPTILER_API_KEY` (map tiles).

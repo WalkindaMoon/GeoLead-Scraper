@@ -4,6 +4,8 @@ import ScrapeJob from "@/models/ScrapeJob";
 import { requireUser, authErrorResponse } from "@/lib/auth/guard";
 import { isValidField } from "@/lib/scrape/fields";
 import { isValidCategory } from "@/lib/scrape/categories";
+import { getTariff } from "@/lib/pricing";
+import type { PricingScrapeType } from "@/models/PricingTariff";
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,11 +28,13 @@ export async function POST(req: NextRequest) {
     }
 
     const tier = body.tier === "paid" ? "paid" : "free";
-    if (tier === "paid") {
-      // Places API integration lands in Phase 5.
-      return NextResponse.json({ error: "Paid tier is not available yet" }, { status: 501 });
+    if (tier === "paid" && !user.features.allowPaidTier) {
+      return NextResponse.json(
+        { error: "Paid-tier scraping is not enabled for this account" },
+        { status: 403 }
+      );
     }
-    if (!user.features.allowFreeTier) {
+    if (tier === "free" && !user.features.allowFreeTier) {
       return NextResponse.json(
         { error: "Free-tier scraping is not enabled for this account" },
         { status: 403 }
@@ -106,6 +110,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many jobs already running for this account" }, { status: 429 });
     }
 
+    // Pre-flight credit check. Free-tier tariffs default to 0 credits/result
+    // (genuinely free) unless an admin has set a nonzero rate via
+    // /admin/pricing to cap usage; paid tier always requires a configured,
+    // nonzero-capable tariff — see docs/architecture.md's pipeline section.
+    const scrapeType: PricingScrapeType =
+      tier === "paid" ? "places_text_search" : enrichmentRequested ? "maps_with_enrichment" : "maps_basic";
+    const tariff = await getTariff(tier, scrapeType);
+
+    if (tier === "paid" && !tariff) {
+      return NextResponse.json(
+        { error: "Paid-tier pricing hasn't been configured yet — contact your admin" },
+        { status: 503 }
+      );
+    }
+
+    const creditsPerUnit = tariff?.creditsPerUnit ?? 0;
+    const creditsEstimated = creditsPerUnit * maxResults;
+
+    if (creditsEstimated > 0) {
+      const balance = tier === "paid" ? user.creditBalance.paid : user.creditBalance.free;
+      if (balance < creditsEstimated) {
+        return NextResponse.json(
+          { error: `Insufficient ${tier} credit balance for this job (needs ~${creditsEstimated})` },
+          { status: 402 }
+        );
+      }
+    }
+
     const job = await ScrapeJob.create({
       owner: user.id,
       tier,
@@ -120,6 +152,10 @@ export async function POST(req: NextRequest) {
       requestedFields,
       enrichmentRequested,
       limits: { maxResults },
+      cost: {
+        creditsEstimated,
+        tariffSnapshot: { scrapeType, unit: tariff?.unit ?? "per_result", creditsPerUnit },
+      },
     });
 
     return NextResponse.json({ job }, { status: 201 });

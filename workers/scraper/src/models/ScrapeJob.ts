@@ -25,6 +25,12 @@ export interface IScrapeJobProgress {
   percent: number;
 }
 
+export interface IScrapeJobCost {
+  creditsEstimated?: number;
+  creditsCharged?: number;
+  tariffSnapshot?: unknown;
+}
+
 export interface IScrapeJobError {
   message: string;
   stack?: string;
@@ -42,6 +48,7 @@ export interface IScrapeJob extends Document {
   limits: { maxResults: number };
   progress: IScrapeJobProgress;
   resultCount: number;
+  cost: IScrapeJobCost;
   error?: IScrapeJobError;
   workerId?: string;
   claimedAt?: Date;
@@ -79,6 +86,11 @@ const ScrapeJobSchema = new Schema<IScrapeJob>(
       percent: { type: Number, default: 0 },
     },
     resultCount: { type: Number, default: 0 },
+    cost: {
+      creditsEstimated: Number,
+      creditsCharged: Number,
+      tariffSnapshot: Schema.Types.Mixed,
+    },
     error: { message: String, stack: String, at: Date },
     workerId: String,
     claimedAt: Date,

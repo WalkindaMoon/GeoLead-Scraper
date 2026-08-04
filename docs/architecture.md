@@ -11,7 +11,7 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 2 | Worker container + `ScrapeJob`/`ScrapeResult` models + free-tier Maps scrape (no enrichment yet) | Done (untested live — no local Mongo/Docker on this dev machine yet) |
 | 3 | Map/category picker UI, field-selection gated by `features`, job creation wizard, live job status page | Done (untested live — no local Mongo/Docker on this dev machine yet) |
 | 4 | Owner-enrichment sub-pipeline (website fetch → regex → n8n/Gemini), confidence labeling everywhere | Done (worker side; the n8n workflow itself still needs to be built on the VPS to match the contract below — untested live) |
-| 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Not started |
+| 5 | Paid tier: Places API wrappers, credit pre-flight + atomic deduction, `PricingTariff`/`CreditTransaction` + admin pricing UI | Done (Places API calls untested against a real `GOOGLE_PLACES_API_KEY` — verify field names against Google's current docs before production use; run `seed-pricing.ts` before the paid tier is usable) |
 | 6 | Streaming CSV/XLSX export | Not started |
 | 7 | Activity log + customer billing/ledger view | Not started |
 | 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | Not started |
