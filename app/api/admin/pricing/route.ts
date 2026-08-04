@@ -47,7 +47,7 @@ export async function PUT(req: NextRequest) {
         active: true,
         updatedBy: admin.id,
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
 
     await logActivity({

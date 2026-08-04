@@ -17,7 +17,7 @@ async function pollOnce(): Promise<void> {
   const job = await ScrapeJob.findOneAndUpdate(
     { status: "pending" },
     { status: "processing", claimedAt: new Date(), workerId: WORKER_ID },
-    { sort: { createdAt: 1 }, new: true }
+    { sort: { createdAt: 1 }, returnDocument: "after" }
   );
 
   if (!job) return;

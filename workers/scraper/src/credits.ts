@@ -29,7 +29,7 @@ export async function deductCredits(params: {
   const updated = await WorkerUser.findOneAndUpdate(
     { _id: params.userId, [balanceField]: { $gte: params.amount } },
     { $inc: { [balanceField]: -params.amount } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!updated) {
