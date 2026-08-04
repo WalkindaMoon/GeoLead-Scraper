@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ALL_SCRAPE_FIELDS, FIELD_LABELS, type ScrapeField } from "@/lib/scrape/fields";
 import type { GeocodeResult } from "@/app/api/geocode/route";
+import { COUNTRIES } from "@/lib/geo/countries";
+import { STATES_BY_COUNTRY } from "@/lib/geo/states";
 
 const MapPicker = dynamic(() => import("./MapPicker"), { ssr: false });
 
@@ -43,12 +45,17 @@ export default function NewJobPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [country, setCountry] = useState("");
+  const [stateRegion, setStateRegion] = useState("");
   const [locationQuery, setLocationQuery] = useState("");
   const [geocoding, setGeocoding] = useState(false);
   const [geocodeResults, setGeocodeResults] = useState<GeocodeResult[]>([]);
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
   const [selectedLocationLabel, setSelectedLocationLabel] = useState<string | null>(null);
+  const [selectedDisplayName, setSelectedDisplayName] = useState<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const statesForCountry = country ? STATES_BY_COUNTRY[country] : undefined;
 
   const load = useCallback(async () => {
     const [meRes, catRes] = await Promise.all([fetch("/api/me"), fetch("/api/categories")]);
@@ -81,6 +88,18 @@ export default function NewJobPage() {
     setSelectedFields((prev) => (prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]));
   }
 
+  // Country/state narrow the search rather than replacing it — the actual
+  // geocoder call is still one free-text query built from all three, e.g.
+  // "Plaistow, New York, United States". This matters most for the US/Canada/
+  // Australia, where a place name (Springfield, Manhattan, ...) is ambiguous
+  // across states but a free-text neighbourhood/borough name like "Plaistow"
+  // usually isn't a recognized "city" in Nominatim's stricter structured
+  // search — so building one combined text query is more reliable than
+  // Nominatim's structured city/state/country parameters.
+  const buildLocationQuery = useCallback(() => {
+    return [locationQuery.trim(), stateRegion.trim(), country].filter(Boolean).join(", ");
+  }, [locationQuery, stateRegion, country]);
+
   const runGeocodeSearch = useCallback(async (query: string) => {
     if (query.trim().length < 3) {
       setGeocodeResults([]);
@@ -105,34 +124,45 @@ export default function NewJobPage() {
     }
   }, []);
 
-  // Debounced search-as-you-type — waits for a pause in typing (and at
-  // least 3 characters) before calling /api/geocode, so picking somewhere
-  // like "Barking" doesn't need a separate button click. Manual Enter/click
-  // (handleLocationSearch below) bypasses the debounce for an instant lookup.
+  // Debounced search-as-you-type — waits for a pause in typing/selecting
+  // (and at least 3 combined characters) before calling /api/geocode, so
+  // picking somewhere like "Barking" or "New York > Manhattan" doesn't need
+  // a separate button click. Manual Enter/click (handleLocationSearch below)
+  // bypasses the debounce for an instant lookup. Re-fires on country/state
+  // changes too, so picking a state re-narrows an area name already typed.
   useEffect(() => {
+    const fullQuery = buildLocationQuery();
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    if (selectedLocationLabel && locationQuery === selectedLocationLabel) return; // just picked, don't re-search
+    if (selectedLocationLabel && fullQuery === selectedLocationLabel) return; // just picked, don't re-search
     debounceTimer.current = setTimeout(() => {
-      runGeocodeSearch(locationQuery);
+      runGeocodeSearch(fullQuery);
     }, 500);
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runGeocodeSearch is stable (useCallback, no deps)
-  }, [locationQuery]);
+  }, [buildLocationQuery, selectedLocationLabel]);
 
   function handleLocationSearch(e: FormEvent) {
     e.preventDefault();
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    runGeocodeSearch(locationQuery);
+    runGeocodeSearch(buildLocationQuery());
   }
 
   function pickGeocodeResult(result: GeocodeResult) {
     setCenter({ lat: result.lat, lng: result.lng });
     setRadiusMeters(result.suggestedRadiusMeters);
-    setSelectedLocationLabel(result.displayName);
-    setLocationQuery(result.displayName);
+    // Gates the debounce effect (compared against buildLocationQuery()'s
+    // output, not the geocoder's full address) so picking a result doesn't
+    // immediately trigger a redundant re-search.
+    setSelectedLocationLabel(buildLocationQuery());
+    setSelectedDisplayName(result.displayName);
     setGeocodeResults([]);
+  }
+
+  function clearSelection() {
+    setSelectedLocationLabel(null);
+    setSelectedDisplayName(null);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -198,16 +228,63 @@ export default function NewJobPage() {
 
         <div className="field" style={{ position: "relative" }}>
           Search area
+          <p style={{ color: "var(--text-muted)", marginTop: 0, marginBottom: 6, fontSize: 13, fontWeight: 400 }}>
+            Narrow by country/state first if the area name is common (e.g. more than one &quot;Manhattan&quot;).
+          </p>
+          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+            <select
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                setStateRegion("");
+                clearSelection();
+              }}
+              style={{ flex: 1 }}
+            >
+              <option value="">Any country</option>
+              {COUNTRIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            {statesForCountry ? (
+              <select
+                value={stateRegion}
+                onChange={(e) => {
+                  setStateRegion(e.target.value);
+                  clearSelection();
+                }}
+                style={{ flex: 1 }}
+              >
+                <option value="">Any state/province</option>
+                {statesForCountry.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                placeholder="State/region (optional)"
+                value={stateRegion}
+                onChange={(e) => {
+                  setStateRegion(e.target.value);
+                  clearSelection();
+                }}
+                style={{ flex: 1 }}
+              />
+            )}
+          </div>
           <div style={{ display: "flex", gap: 8, marginTop: 4, marginBottom: 4 }}>
             <input
               type="text"
-              placeholder="Type a neighbourhood, town, or postcode — e.g. &quot;Barking&quot;, &quot;Plaistow&quot;"
+              placeholder="Town, neighbourhood, or postcode — e.g. &quot;Barking&quot;, &quot;Plaistow&quot;"
               value={locationQuery}
               onChange={(e) => {
                 setLocationQuery(e.target.value);
-                if (selectedLocationLabel && e.target.value !== selectedLocationLabel) {
-                  setSelectedLocationLabel(null);
-                }
+                clearSelection();
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleLocationSearch(e);
@@ -220,9 +297,9 @@ export default function NewJobPage() {
             </button>
           </div>
           {geocodeError && <p style={{ color: "var(--danger)", margin: 0, fontWeight: 400 }}>{geocodeError}</p>}
-          {selectedLocationLabel && geocodeResults.length === 0 && !geocodeError && (
+          {selectedDisplayName && geocodeResults.length === 0 && !geocodeError && (
             <p style={{ color: "var(--success)", margin: "0 0 8px", fontSize: 13, fontWeight: 400 }}>
-              ✓ Selected: {selectedLocationLabel} — radius auto-set to fit this area, adjust below if needed.
+              ✓ Selected: {selectedDisplayName} — radius auto-set to fit this area, adjust below if needed.
             </p>
           )}
           {geocodeResults.length > 0 && (
