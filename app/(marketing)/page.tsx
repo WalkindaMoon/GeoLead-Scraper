@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { buildMetadata, SITE_NAME, SITE_URL } from "@/lib/seo/meta";
 import JsonLd from "@/lib/seo/JsonLd";
 import { FAQ_ENTRIES } from "@/lib/content/faq";
+import GlobeHero from "./GlobeHero";
 
 export const metadata: Metadata = buildMetadata({
   title: "Google Maps business leads, exported in minutes",
@@ -81,39 +82,7 @@ export default function HomePage() {
         }}
       />
 
-      <section className="hero">
-        <div className="marketing-container">
-          <h1>Find Google Maps business leads and export them in minutes</h1>
-          <p>
-            Search any category in any area, scrape verified business details, and download a ready-to-use CSV
-            or Excel file — no browser extensions, no manual copy-pasting.
-          </p>
-          <div className="hero-actions">
-            <Link href="/register" className="btn btn-primary btn-lg">
-              Get 50 free leads
-            </Link>
-            <Link href="/pricing" className="btn btn-on-dark btn-lg">
-              See pricing
-            </Link>
-          </div>
-          <p className="hero-note">No credit card required · 1 credit = 1 lead · Credits never expire</p>
-
-          <div className="stat-row">
-            <div>
-              <strong>50</strong>
-              <span>free leads on signup</span>
-            </div>
-            <div>
-              <strong>$0.012</strong>
-              <span>per lead after that</span>
-            </div>
-            <div>
-              <strong>CSV / XLSX</strong>
-              <span>export formats</span>
-            </div>
-          </div>
-        </div>
-      </section>
+      <GlobeHero />
 
       <section className="marketing-section">
         <div className="marketing-container">
