@@ -78,7 +78,7 @@ function LoginForm() {
           </button>
         </form>
         <p style={{ textAlign: "center", fontSize: "0.8125rem", marginTop: 18, color: "var(--text-muted)" }}>
-          New here? <Link href="/register">Get 50 free leads</Link>
+          New here? <Link href="/register" style={{ fontWeight: 700 }}>Sign up</Link> and get 50 free leads
         </p>
       </div>
     </div>
