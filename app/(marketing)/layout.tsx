@@ -38,8 +38,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <header className="marketing-header">
         <div className="marketing-header-inner">
           <Link href="/" className="marketing-logo">
-            {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no benefit from next/image */}
-            <img src="/logo-mark.svg" alt="" />
+            <span className="gh-logo-icon" aria-hidden="true" />
             Geo<span style={{ color: "var(--brand)" }}>Lead</span>
           </Link>
           <nav className="marketing-nav">
