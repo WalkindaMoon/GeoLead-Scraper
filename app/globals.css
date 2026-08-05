@@ -693,12 +693,12 @@ table.data-table tbody tr:hover {
 
 .gh-card {
   position: absolute;
-  background: rgba(13, 19, 41, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(13, 19, 41, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 16px;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
   z-index: 2;
 }
 .gh-card-console {
