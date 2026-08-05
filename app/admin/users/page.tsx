@@ -198,6 +198,7 @@ export default function AdminUsersPage() {
               <th>Free tier</th>
               <th>Paid tier</th>
               <th>Max results/job</th>
+              <th>Jobs/day</th>
               <th></th>
             </tr>
           </thead>
@@ -267,6 +268,19 @@ export default function AdminUsersPage() {
                     onChange={(e) =>
                       updateUser(u.id, {
                         features: { ...u.features, maxResultsPerJob: Number(e.target.value) },
+                      })
+                    }
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min={0}
+                    style={{ width: 60 }}
+                    value={u.features.rateLimitJobsPerDay}
+                    onChange={(e) =>
+                      updateUser(u.id, {
+                        features: { ...u.features, rateLimitJobsPerDay: Number(e.target.value) },
                       })
                     }
                   />
