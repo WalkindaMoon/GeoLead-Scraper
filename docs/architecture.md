@@ -16,16 +16,20 @@ Full design rationale lives in the original plan (kept for reference in project 
 | 7 | Activity log + customer billing/ledger view | Done (untested live) |
 | 8 | Deploy to VPS: `docker-compose.prod.yml` (mem-limited), new nginx site + cert, env secrets, smoke test | **Live** at https://scraper.agentvue.co.uk — see "Phase 8 deploy notes" below for the real bugs this surfaced (all fixed) |
 | 9 | `security-auditor` pass (auth, credit races, n8n exposure, PII labeling) + `bug-fixer` pass (selector fragility) | Done — see "Phase 9 review findings" below for what was found and fixed |
+| 10 | Concurrent-job capacity fix (`/dev/shm`) + 2-worker concurrency | **Live** — see "Phase 10" / "Phase 10.1" below |
+| 11 | Commercial SaaS makeover: self-serve signup + credit-based billing (Stripe/PayPal/SSLCommerz), richer enrichment (social links, owner address), public marketing/SEO/AEO site | **Live** — see "Phase 11" below |
 
-*(Documented for later, not built now)*: Stripe self-serve billing; Redis+BullMQ if job volume outgrows single-worker polling.
+*(Documented for later, not built now)*: Redis+BullMQ if job volume outgrows single-worker polling; self-serve purchasing of the premium Places-API tier (currently admin-provisioned only).
 
 ## Data Model Summary
 
-- **`User`**: `role` (admin/customer), `creditBalance.{free,paid}`, `features` sub-document (`allowFreeTier`, `allowPaidTier`, `allowedFields[]`, `allowOwnerEnrichment`, `maxResultsPerJob`, `maxConcurrentJobs`, `rateLimitJobsPerDay`), hashed refresh tokens.
+- **`User`**: `role` (admin/customer), `creditBalance.{free,paid}`, `features` sub-document (`allowFreeTier`, `allowPaidTier`, `allowedFields[]`, `allowOwnerEnrichment`, `maxResultsPerJob`, `maxConcurrentJobs`, `rateLimitJobsPerDay`), hashed refresh tokens. `free` now means "standard-tier" credits (priced, not literally free) — see Phase 11.
 - **`ScrapeJob`**: search params (area or typed text, category/subcategory, center+radius), `requestedFields[]`, `tier`, `status`, live `progress`, `cost` snapshot.
-- **`ScrapeResult`**: one row per business — core fields (name, address, phone, website, rating, reviews, category, lat/lng) plus a separate `enrichment` sub-object (`ownerName/Email/Phone`, `confidence`, `source`, `sourceUrl`).
-- **`CreditTransaction`**: signed ledger (grant/deduct/adjustment/refund) — admin-managed billing, no payment gateway in v1.
+- **`ScrapeResult`**: one row per business — core fields (name, address, phone, website, rating, reviews, category, lat/lng) plus a separate `enrichment` sub-object (`ownerName/Email/Phone/Address`, `socialLinks`, `confidence`, `source`, `sourceUrl`).
+- **`CreditTransaction`**: signed ledger (grant/deduct/adjustment/refund) — the resulting *effect* of a credit change, whether from an admin edit, a job charge, a signup bonus, or a confirmed purchase.
 - **`PricingTariff`**: per scrape-type, per-tier credit cost, admin-editable.
+- **`BillingSettings`** *(new, Phase 11)*: singleton doc holding `usdPerCredit`/`bdtPerCredit` — the fixed, admin-editable price of a credit in each currency GeoLead sells in.
+- **`Order`** *(new, Phase 11)*: audit trail for a credit-purchase *attempt* (`pending`/`paid`/`failed`, provider, `providerRef`) — distinct from `CreditTransaction`, which only records the ledger effect once a payment is actually confirmed.
 - **`ActivityLog`**: audit trail for the admin activity view.
 
 ## Scraping + Enrichment Pipeline
@@ -135,6 +139,45 @@ User confirmed they wanted N=2 (e.g. 6 customers, 2 jobs can run simultaneously,
 - `CLAUDE.md` hard constraint #2 updated to describe the 2-worker model and to flag that raising past 2 needs a fresh RAM headroom check before adding a `worker3`.
 
 **Capacity impact**: two `1024m`-capped Chromium workers can together use up to ~2GB (observed single-worker usage under the new resource-blocking was ~780MB actual against a 1GB cap), against the ~2.2GB headroom measured in Phase 10 — this leaves a materially thinner safety margin for the other shared services (n8n, Whisper, Phonate sim-app, WordPress) than before. Not a blocker (still fits), but worth monitoring (`docker stats`, `free -h`) after real concurrent-customer usage, and is the reason `CLAUDE.md` now explicitly gates any `worker3` behind a re-audit rather than treating N as freely scalable.
+
+## Phase 11: commercial SaaS makeover (2026-08-05)
+
+Grew out of a request to give GeoLead a professional SEO/AEO-ready marketing site (per `docs/GeoLead-SaaS-Website-Blueprint.md`, itself just a table-of-contents skeleton — the real content is this phase). Over the course of the conversation the scope expanded into a full self-serve commercial pass. Shipped in three sub-phases, each committed/deployed/verified separately.
+
+### 11.1 — Self-serve signup + credit-based billing
+
+**What changed**: GeoLead was previously admin-provisioned only. Added `POST /api/auth/register` + `/register` (public, no admin needed) — new accounts get a one-time 50-credit signup bonus. The standard-tier (`tier:"free"`) `PricingTariff` rows for `maps_basic`/`maps_with_enrichment` changed from `creditsPerUnit: 0` (genuinely free/uncapped) to `1` (1 credit = 1 lead), priced via a new `BillingSettings` singleton (`usdPerCredit` default `0.012`, `bdtPerCredit` a fixed admin-set rate — deliberately not a live FX feed, to avoid an external dependency and unpredictable pricing). Existing admin-provisioned accounts are unaffected unless an admin adjusts their tariff/balance.
+
+**Why the internal `tier: "free"` naming stayed**: renaming it (e.g. to `"standard"`) would have touched ~15 files (models, worker's duplicate copy, every route/component that branches on tier) for a purely cosmetic gain. Customer-facing copy calls it "credits"/"your balance" — the internal name is now just a historical label for "the Maps-scraping engine," not a promise of being free.
+
+**Credit top-ups**: `/dashboard/billing` gained a "Buy credits" panel — 3 preset packs (500/2,000/10,000 credits), a USD/BDT toggle (pre-selected via best-effort IP geolocation through `ip-api.com`, `lib/geo/detectCountry.ts`, always manually overridable — never a hard gate). `POST /api/billing/checkout` creates a `pending` `Order` and starts a provider-specific checkout:
+- **Stripe** (cards, USD) — Checkout Sessions, using the official `stripe` npm package (the one deliberate dependency exception in this otherwise dependency-light codebase, since reimplementing webhook HMAC verification by hand isn't worth the risk).
+- **PayPal** (USD) — direct REST calls (Orders API v2), no SDK. Confirmed two ways: a return-URL handler (`/api/billing/return/paypal`) that captures the order when the customer's browser comes back from approval, *and* a webhook (`/api/billing/webhook/paypal`) as a backstop if the browser never makes it back.
+- **SSLCommerz** (Bangladesh, BDT) — one aggregator integration bundling bKash/Nagad/Rocket/local cards/mobile banking behind a single hosted checkout page, instead of three separate direct bKash/Nagad/Rocket integrations (each needs its own merchant onboarding and signing scheme — a much bigger, slower undertaking). IPN (webhook) payloads are re-validated server-to-server via SSLCommerz's Order Validation API before being trusted.
+
+**Crediting is idempotent by construction**: every path (Stripe webhook, PayPal webhook, PayPal return handler, SSLCommerz IPN) funnels through `lib/billing/creditOrder.ts`'s `markOrderPaidAndCredit`, whose `pending`→`paid` flip is a single atomic `findOneAndUpdate` filtered on `status:"pending"` — a webhook firing twice (or both the PayPal webhook and return handler firing for the same order) finds nothing to match on the second attempt and safely no-ops instead of double-crediting.
+
+**All three providers are wired-up-but-inert until real credentials exist** — same pattern as the Google Places API key. Each provider client checks its own env vars (`STRIPE_SECRET_KEY`, `PAYPAL_CLIENT_ID`/`SECRET`, `SSLCOMMERZ_STORE_ID`/`PASSWORD`) and returns a clear "not configured" error rather than crashing or silently failing — verified live (`POST /api/billing/checkout` correctly returned 503s for both Stripe and SSLCommerz against the live site, since no real merchant credentials are configured yet).
+
+**Verified live**: registered a real test account — 50 credits granted, `CreditTransaction` logged correctly; confirmed `/api/billing/rates` and `/api/billing/currency` work; test account and its transactions were deleted afterward so nothing synthetic landed in production data. The live `pricingtariffs` collection was migrated by hand (`creditsPerUnit: 0 → 1` for the two standard-tier rows) since `seed-pricing.ts` only seeds missing rows, it doesn't update existing ones.
+
+**Known gap**: no CAPTCHA or email verification on registration — a real abuse vector (unlimited free 50-credit signups via disposable emails) once this gets real marketing traffic. Flagged here rather than solved, since it needs either a CAPTCHA provider (hCaptcha/Turnstile site key) or an email-sending capability (neither exists in this codebase yet) — a deliberate scope cut, not an oversight.
+
+### 11.2 — Enrichment: social links + owner address
+
+Extends the existing best-effort website-enrichment step. `workers/scraper/src/enrichment/fetchWebsite.ts` now extracts social profile links (Facebook/Instagram/LinkedIn/X-Twitter/TikTok/YouTube) from each fetched page's *raw* HTML — via the new `extractSocialLinks.ts` — before the existing tag-stripping pass runs, since stripping tags loses `href` attributes entirely. `ScrapeResult.enrichment` (both the main app's schema and the worker's duplicate copy) gained `socialLinks` and `ownerAddress`; `callN8n.ts`'s contract now also requests/accepts `ownerAddress` from the Gemini structuring step. Export columns and the job results preview table surface the new fields the same way existing owner-contact fields do — still under the "Best-Effort" labeling discipline.
+
+**Known gap**: the live n8n "GeoLead Enrichment" workflow's Gemini prompt hasn't been updated to actually return `ownerAddress` yet — doing so needs n8n admin credentials that weren't available in this session (the original workflow was built via n8n's internal REST API using a login session that wasn't preserved anywhere retrievable). This degrades safely: `ownerAddress` just stays `undefined` until the n8n workflow's prompt/response schema is updated by hand in the n8n UI (or by someone with credentials, the same REST-API approach used originally) — nothing else breaks in the meantime.
+
+### 11.3 — Marketing / SEO / AEO public site
+
+`app/page.tsx` (`redirect("/login")`) replaced with a real homepage under a new `app/(marketing)/` route group (shared sticky header/footer, separate from `(auth)`/`admin`/`dashboard`). `proxy.ts` needed no changes — its matcher only ever covered `/admin/:path*` and `/dashboard/:path*`.
+
+**Pages shipped**: homepage (hero, "how it works" in three steps — deliberately *not* fabricated testimonials or screenshots, since none are real), `/features`, `/pricing` (live USD/BDT toggle backed by the same `/api/billing/rates`+`/api/billing/currency` endpoints as the billing page), `/faq` hub + 12 individual AEO answer pages at `/faq/[slug]` (statically generated via `generateStaticParams`, each with `QAPage` JSON-LD — covering legality, pricing/credits, data accuracy, how-to, and Bangladesh payments), and four legal pages (`/legal/privacy`, `/terms`, `/cookies`, `/refund`) — real, specific drafts describing what GeoLead actually collects/does (not generic boilerplate), each carrying a visible notice that they need a solicitor's review before being treated as final, per the standard practice for AI-drafted legal content.
+
+**Technical SEO**: `app/sitemap.ts` + `app/robots.ts` (Next.js's native route conventions — no manual XML), `lib/seo/meta.ts`'s `buildMetadata()` giving every page a correct `<title>`/description/canonical/OG/Twitter card without duplicating boilerplate per page, `Organization`/`SoftwareApplication`/`FAQPage`/`QAPage` JSON-LD via `lib/seo/JsonLd.tsx`, one `<h1>` per page, and marketing pages as server components by default (only the pricing currency-toggle and register form are client components) for good Core Web Vitals out of the box.
+
+**Verified live**: all new routes return 200; homepage `<title>`, canonical link, and `Organization` JSON-LD all render correctly; exactly one `<h1>` on the homepage; `sitemap.xml` lists all static + FAQ routes; `robots.txt` allows the marketing pages and disallows `/admin`, `/dashboard`, `/api`.
 
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 
