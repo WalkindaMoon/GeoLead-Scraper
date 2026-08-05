@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiFetch";
+import BuyCredits from "./BuyCredits";
 
 type TransactionRow = {
   _id: string;
@@ -29,6 +30,10 @@ export default function BillingPage() {
   return (
     <div>
       <h1>Billing</h1>
+      <Suspense fallback={null}>
+        <BuyCredits />
+      </Suspense>
+      <h2>History</h2>
       {transactions.length === 0 ? (
         <div className="card">
           <p>No credit activity yet.</p>

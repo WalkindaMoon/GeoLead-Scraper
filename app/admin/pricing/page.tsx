@@ -24,6 +24,11 @@ export default function AdminPricingPage() {
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [usdPerCredit, setUsdPerCredit] = useState(0.012);
+  const [bdtPerCredit, setBdtPerCredit] = useState(1.5);
+  const [savingRates, setSavingRates] = useState(false);
+  const [ratesError, setRatesError] = useState<string | null>(null);
+
   const key = (tier: string, scrapeType: string) => `${tier}:${scrapeType}`;
 
   const load = useCallback(async () => {
@@ -38,6 +43,13 @@ export default function AdminPricingPage() {
         map[key(t.tier, t.scrapeType)] = t.creditsPerUnit;
       }
       setTariffs(map);
+
+      const ratesRes = await apiFetch("/api/admin/billing-settings");
+      const ratesData = await ratesRes.json();
+      if (ratesRes.ok && ratesData.settings) {
+        setUsdPerCredit(ratesData.settings.usdPerCredit);
+        setBdtPerCredit(ratesData.settings.bdtPerCredit);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load pricing");
     } finally {
@@ -48,6 +60,24 @@ export default function AdminPricingPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function handleSaveRates() {
+    setSavingRates(true);
+    setRatesError(null);
+    try {
+      const res = await apiFetch("/api/admin/billing-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usdPerCredit, bdtPerCredit }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to save rates");
+    } catch (err) {
+      setRatesError(err instanceof Error ? err.message : "Failed to save rates");
+    } finally {
+      setSavingRates(false);
+    }
+  }
 
   async function handleSave(tier: string, scrapeType: string) {
     const k = key(tier, scrapeType);
@@ -70,10 +100,11 @@ export default function AdminPricingPage() {
     <div>
       <h1>Pricing</h1>
       <p style={{ color: "var(--text-muted)", marginBottom: 16 }}>
-        Credits charged per result. Free-tier rows default to 0 — set above 0 to cap usage.
+        Credits charged per result. The standard-tier rows are what self-serve signups consume — 1 credit per
+        result by default. The paid row is the separate, admin-provisioned Google Places API tier.
       </p>
       {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
-      <div className="table-wrap" style={{ maxWidth: 640 }}>
+      <div className="table-wrap" style={{ maxWidth: 640, marginBottom: 28 }}>
         <table className="data-table">
           <thead>
             <tr>
@@ -108,6 +139,40 @@ export default function AdminPricingPage() {
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="card" style={{ maxWidth: 420 }}>
+        <h2 style={{ marginBottom: 4 }}>Credit price</h2>
+        <p style={{ color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 14 }}>
+          What customers pay per credit when topping up. BDT is a fixed admin-set rate, not a live exchange rate —
+          update it manually if needed.
+        </p>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <label className="field">
+            USD per credit
+            <input
+              type="number"
+              min={0}
+              step="0.001"
+              value={usdPerCredit}
+              onChange={(e) => setUsdPerCredit(Number(e.target.value))}
+            />
+          </label>
+          <label className="field">
+            BDT per credit
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={bdtPerCredit}
+              onChange={(e) => setBdtPerCredit(Number(e.target.value))}
+            />
+          </label>
+          {ratesError && <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.875rem" }}>{ratesError}</p>}
+          <button className="btn btn-primary btn-sm" onClick={handleSaveRates} disabled={savingRates}>
+            {savingRates ? "Saving…" : "Save rates"}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -76,6 +77,9 @@ function LoginForm() {
             {loading ? "Logging in…" : "Log in"}
           </button>
         </form>
+        <p style={{ textAlign: "center", fontSize: "0.8125rem", marginTop: 18, color: "var(--text-muted)" }}>
+          New here? <Link href="/register">Get 50 free leads</Link>
+        </p>
       </div>
     </div>
   );

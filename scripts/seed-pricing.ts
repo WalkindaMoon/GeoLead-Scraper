@@ -5,9 +5,14 @@ import mongoose from "mongoose";
 import { connectDB } from "../lib/db";
 import PricingTariff, { PricingScrapeType } from "../models/PricingTariff";
 
+// 1 credit = 1 scraped lead on the standard (free-tier engine) product,
+// priced via BillingSettings.usdPerCredit ($0.012 by default) — see
+// docs/architecture.md's self-serve commerce phase entry. Previously these
+// were 0 (genuinely free/uncapped); self-serve signups now get a one-time
+// 50-credit bonus instead of unlimited free usage.
 const DEFAULTS: { tier: "free" | "paid"; scrapeType: PricingScrapeType; creditsPerUnit: number }[] = [
-  { tier: "free", scrapeType: "maps_basic", creditsPerUnit: 0 },
-  { tier: "free", scrapeType: "maps_with_enrichment", creditsPerUnit: 0 },
+  { tier: "free", scrapeType: "maps_basic", creditsPerUnit: 1 },
+  { tier: "free", scrapeType: "maps_with_enrichment", creditsPerUnit: 1 },
   { tier: "paid", scrapeType: "places_text_search", creditsPerUnit: 2 },
 ];
 
