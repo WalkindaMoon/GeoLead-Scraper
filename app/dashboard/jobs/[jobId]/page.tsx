@@ -21,7 +21,21 @@ type ResultRow = {
   address?: string;
   phone?: string;
   rating?: number;
-  enrichment?: { attempted: boolean; ownerName?: string; ownerEmail?: string };
+  enrichment?: {
+    attempted: boolean;
+    ownerName?: string;
+    ownerEmail?: string;
+    socialLinks?: Partial<Record<"facebook" | "instagram" | "linkedin" | "twitter" | "tiktok" | "youtube", string>>;
+  };
+};
+
+const SOCIAL_LABELS: Record<string, string> = {
+  facebook: "FB",
+  instagram: "IG",
+  linkedin: "LI",
+  twitter: "X",
+  tiktok: "TT",
+  youtube: "YT",
 };
 
 const TERMINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
@@ -119,25 +133,50 @@ export default function JobDetailPage() {
                   <th>Address</th>
                   <th>Phone</th>
                   <th>Rating</th>
-                  {job.enrichmentRequested && <th>Owner Contact (Best-Effort)</th>}
+                  {job.enrichmentRequested && (
+                    <>
+                      <th>Owner Contact (Best-Effort)</th>
+                      <th>Social (Best-Effort)</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {results.map((r) => (
-                  <tr key={r._id}>
-                    <td>{r.businessName}</td>
-                    <td>{r.address}</td>
-                    <td>{r.phone}</td>
-                    <td>{r.rating ?? "-"}</td>
-                    {job.enrichmentRequested && (
-                      <td>
-                        {r.enrichment?.attempted
-                          ? [r.enrichment.ownerName, r.enrichment.ownerEmail].filter(Boolean).join(" · ") || "—"
-                          : "—"}
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                {results.map((r) => {
+                  const socialEntries = Object.entries(r.enrichment?.socialLinks ?? {}).filter(([, url]) => url);
+                  return (
+                    <tr key={r._id}>
+                      <td>{r.businessName}</td>
+                      <td>{r.address}</td>
+                      <td>{r.phone}</td>
+                      <td>{r.rating ?? "-"}</td>
+                      {job.enrichmentRequested && (
+                        <>
+                          <td>
+                            {r.enrichment?.attempted
+                              ? [r.enrichment.ownerName, r.enrichment.ownerEmail].filter(Boolean).join(" · ") || "—"
+                              : "—"}
+                          </td>
+                          <td>
+                            {socialEntries.length > 0
+                              ? socialEntries.map(([platform, url]) => (
+                                  <a
+                                    key={platform}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ marginRight: 8 }}
+                                  >
+                                    {SOCIAL_LABELS[platform] ?? platform}
+                                  </a>
+                                ))
+                              : "—"}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

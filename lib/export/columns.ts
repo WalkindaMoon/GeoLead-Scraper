@@ -20,6 +20,13 @@ export function buildExportColumns(requestedFields: string[], enrichmentRequeste
       { key: "enrichment.ownerName", header: "Owner Name (Best-Effort)" },
       { key: "enrichment.ownerEmail", header: "Owner Email (Best-Effort)" },
       { key: "enrichment.ownerPhone", header: "Owner Phone (Best-Effort)" },
+      { key: "enrichment.ownerAddress", header: "Owner Address (Best-Effort)" },
+      { key: "enrichment.socialLinks.facebook", header: "Facebook (Best-Effort)" },
+      { key: "enrichment.socialLinks.instagram", header: "Instagram (Best-Effort)" },
+      { key: "enrichment.socialLinks.linkedin", header: "LinkedIn (Best-Effort)" },
+      { key: "enrichment.socialLinks.twitter", header: "Twitter/X (Best-Effort)" },
+      { key: "enrichment.socialLinks.tiktok", header: "TikTok (Best-Effort)" },
+      { key: "enrichment.socialLinks.youtube", header: "YouTube (Best-Effort)" },
       { key: "enrichment.confidence", header: "Confidence (Best-Effort)" }
     );
   }
@@ -71,6 +78,27 @@ export function buildExportRow(
         break;
       case "enrichment.ownerPhone":
         value = result.enrichment?.ownerPhone ?? "";
+        break;
+      case "enrichment.ownerAddress":
+        value = result.enrichment?.ownerAddress ?? "";
+        break;
+      case "enrichment.socialLinks.facebook":
+        value = result.enrichment?.socialLinks?.facebook ?? "";
+        break;
+      case "enrichment.socialLinks.instagram":
+        value = result.enrichment?.socialLinks?.instagram ?? "";
+        break;
+      case "enrichment.socialLinks.linkedin":
+        value = result.enrichment?.socialLinks?.linkedin ?? "";
+        break;
+      case "enrichment.socialLinks.twitter":
+        value = result.enrichment?.socialLinks?.twitter ?? "";
+        break;
+      case "enrichment.socialLinks.tiktok":
+        value = result.enrichment?.socialLinks?.tiktok ?? "";
+        break;
+      case "enrichment.socialLinks.youtube":
+        value = result.enrichment?.socialLinks?.youtube ?? "";
         break;
       case "enrichment.confidence":
         value = result.enrichment?.confidence ?? "";

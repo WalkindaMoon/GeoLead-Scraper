@@ -1,3 +1,5 @@
+import { extractSocialLinks, SocialLinks } from "./extractSocialLinks";
+
 const MAX_BYTES = 500_000; // per-page cap, keeps memory and n8n prompt size bounded
 const TIMEOUT_MS = 8000;
 const PATHS_TO_TRY = ["", "/contact", "/contact-us", "/about", "/about-us"];
@@ -11,7 +13,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-async function fetchOnePage(url: string): Promise<string> {
+async function fetchOnePageHtml(url: string): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
@@ -36,7 +38,7 @@ async function fetchOnePage(url: string): Promise<string> {
     }
     reader.cancel().catch(() => {});
 
-    return stripHtml(html);
+    return html;
   } catch {
     // Missing page, timeout, network error, non-HTML — just skip this path.
     return "";
@@ -45,26 +47,38 @@ async function fetchOnePage(url: string): Promise<string> {
   }
 }
 
+export type WebsiteFetchResult = {
+  text: string;
+  socialLinks: SocialLinks;
+};
+
 /**
- * Fetches a business's homepage plus a few common contact/about paths and
- * returns their combined, tag-stripped text. Never throws — a fully
- * unreachable site just returns an empty string, which callers treat as
- * "nothing found," not an error.
+ * Fetches a business's homepage plus a few common contact/about paths.
+ * Social links are pulled from each page's *raw* HTML (hrefs) before the
+ * tag-stripped text is combined for the regex/AI enrichment passes below —
+ * stripping tags loses href attributes entirely, so this has to happen
+ * first. Never throws — a fully unreachable site just returns empty
+ * results, which callers treat as "nothing found," not an error.
  */
-export async function fetchWebsiteText(baseUrl: string): Promise<string> {
-  let combined = "";
+export async function fetchWebsiteText(baseUrl: string): Promise<WebsiteFetchResult> {
+  let combinedText = "";
+  let socialLinks: SocialLinks = {};
 
   for (const path of PATHS_TO_TRY) {
-    if (combined.length > MAX_BYTES) break;
+    if (combinedText.length > MAX_BYTES) break;
     try {
       const url = new URL(path, baseUrl).toString();
-      const text = await fetchOnePage(url);
-      if (text) combined += text + "\n";
+      const html = await fetchOnePageHtml(url);
+      if (!html) continue;
+
+      socialLinks = { ...extractSocialLinks(html), ...socialLinks };
+      const text = stripHtml(html);
+      if (text) combinedText += text + "\n";
     } catch {
       // Malformed base URL etc. — skip this path, keep trying the others.
       continue;
     }
   }
 
-  return combined.slice(0, MAX_BYTES);
+  return { text: combinedText.slice(0, MAX_BYTES), socialLinks };
 }

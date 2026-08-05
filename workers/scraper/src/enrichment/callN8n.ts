@@ -4,6 +4,7 @@ export type N8nEnrichmentResult = {
   ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
+  ownerAddress?: string;
   confidence?: "low" | "medium" | "high";
 };
 
@@ -56,6 +57,7 @@ export async function callN8nEnrichment(params: {
       ownerName: typeof d.ownerName === "string" ? d.ownerName : undefined,
       ownerEmail: typeof d.ownerEmail === "string" ? d.ownerEmail : undefined,
       ownerPhone: typeof d.ownerPhone === "string" ? d.ownerPhone : undefined,
+      ownerAddress: typeof d.ownerAddress === "string" ? d.ownerAddress : undefined,
       confidence,
     };
   } catch {

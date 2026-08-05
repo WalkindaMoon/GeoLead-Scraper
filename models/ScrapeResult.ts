@@ -8,12 +8,23 @@ export type EnrichmentSource = "website_regex" | "website_ai" | "none";
 // has no owner-identity field at all; this is extracted (at best) from the
 // business's own website. Always keep this visibly separate from core fields
 // in the UI and export column headers. See CLAUDE.md's two-tier model note.
+export interface IScrapeResultSocialLinks {
+  facebook?: string;
+  instagram?: string;
+  linkedin?: string;
+  twitter?: string;
+  tiktok?: string;
+  youtube?: string;
+}
+
 export interface IScrapeResultEnrichment {
   attempted: boolean;
   ownerName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
+  ownerAddress?: string;
   generalEmail?: string;
+  socialLinks?: IScrapeResultSocialLinks;
   confidence?: EnrichmentConfidence;
   source?: EnrichmentSource;
   sourceUrl?: string;
@@ -71,7 +82,16 @@ const ScrapeResultSchema = new Schema<IScrapeResult>(
       ownerName: String,
       ownerEmail: String,
       ownerPhone: String,
+      ownerAddress: String,
       generalEmail: String,
+      socialLinks: {
+        facebook: String,
+        instagram: String,
+        linkedin: String,
+        twitter: String,
+        tiktok: String,
+        youtube: String,
+      },
       confidence: { type: String, enum: ["low", "medium", "high"] },
       source: { type: String, enum: ["website_regex", "website_ai", "none"] },
       sourceUrl: String,

@@ -19,8 +19,10 @@ export async function enrichListing(params: {
   }
 
   try {
-    const pageText = await fetchWebsiteText(params.website);
-    if (!pageText) {
+    const { text: pageText, socialLinks } = await fetchWebsiteText(params.website);
+    const hasSocialLinks = Object.keys(socialLinks).length > 0;
+
+    if (!pageText && !hasSocialLinks) {
       return { attempted: true, source: "none" };
     }
 
@@ -29,6 +31,7 @@ export async function enrichListing(params: {
       sourceUrl: params.website,
       rawSnippet: pageText.slice(0, 300),
       extractedAt: new Date(),
+      socialLinks: hasSocialLinks ? socialLinks : undefined,
     };
 
     const regexResult = extractContactInfo(pageText);
@@ -44,10 +47,11 @@ export async function enrichListing(params: {
       pageText,
     });
 
-    if (aiResult && (aiResult.ownerName || aiResult.ownerEmail || aiResult.ownerPhone)) {
+    if (aiResult && (aiResult.ownerName || aiResult.ownerEmail || aiResult.ownerPhone || aiResult.ownerAddress)) {
       result.ownerName = aiResult.ownerName;
       result.ownerEmail = aiResult.ownerEmail;
       result.ownerPhone = aiResult.ownerPhone;
+      result.ownerAddress = aiResult.ownerAddress;
       result.confidence = aiResult.confidence ?? "medium";
       result.source = "website_ai";
     }
