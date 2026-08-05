@@ -47,9 +47,7 @@ function LoginForm() {
         <div className="auth-logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no benefit from next/image */}
           <img src="/logo-mark.svg" alt="" />
-          <span>
-            Geo<span style={{ color: "var(--brand)" }}>Lead</span>
-          </span>
+          <span>GeoLead</span>
         </div>
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <label className="field">

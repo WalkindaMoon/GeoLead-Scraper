@@ -39,7 +39,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <div className="marketing-header-inner">
           <Link href="/" className="marketing-logo">
             <span className="gh-logo-icon" aria-hidden="true" />
-            Geo<span style={{ color: "var(--brand)" }}>Lead</span>
+            GeoLead
           </Link>
           <nav className="marketing-nav">
             {NAV_LINKS.map((link) => (

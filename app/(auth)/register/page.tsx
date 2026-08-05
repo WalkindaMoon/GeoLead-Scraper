@@ -46,9 +46,7 @@ export default function RegisterPage() {
         <div className="auth-logo">
           {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, no benefit from next/image */}
           <img src="/logo-mark.svg" alt="" />
-          <span>
-            Geo<span style={{ color: "var(--brand)" }}>Lead</span>
-          </span>
+          <span>GeoLead</span>
         </div>
         <p style={{ textAlign: "center", color: "var(--text-muted)", fontSize: "0.875rem", marginBottom: 18 }}>
           Get 50 free leads — no card required.
