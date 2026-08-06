@@ -27,16 +27,17 @@ services:
       - mongo
     mem_limit: 512m
 
-  # Two independent worker instances, not one scaled service: each is the
-  # same single-job-at-a-time worker (see concurrency.ts), so running two
-  # containers caps system-wide concurrency at exactly 2 jobs — a 3rd
-  # customer's job queues at 0% until either instance frees up. This was a
-  # deliberate choice over rewriting the poll loop to claim N jobs per
-  # process: it reuses the already-race-safe atomic claim in index.ts
-  # unchanged (both instances polling the same collection can never claim
-  # the same job) and keeps each Chromium instance's memory fully isolated
-  # by the container boundary. Raising past 2 needs re-auditing host RAM
-  # headroom first — see docs/architecture.md's Phase 10 capacity audit.
+  # Independent worker instances, not one scaled service: each is the same
+  # single-job-at-a-time worker (see concurrency.ts), so running N containers
+  # caps system-wide concurrency at exactly N jobs — the next customer's job
+  # queues at 0% until one instance frees up. This was a deliberate choice
+  # over rewriting the poll loop to claim N jobs per process: it reuses the
+  # already-race-safe atomic claim in index.ts unchanged (every instance
+  # polling the same collection can never claim the same job) and keeps each
+  # Chromium instance's memory fully isolated by the container boundary.
+  # Raised from 2 to 3 in Phase 14 after re-auditing host RAM headroom (see
+  # docs/architecture.md) — going past 3 needs another re-audit first, not
+  # an assumption that headroom is still the same.
   worker1:
     build: ./workers/scraper
     container_name: geolead_worker1
@@ -57,6 +58,17 @@ services:
   worker2:
     build: ./workers/scraper
     container_name: geolead_worker2
+    restart: always
+    env_file: ./workers/scraper/.env
+    depends_on:
+      - mongo
+    shm_size: "512m"
+    mem_limit: 1024m
+    cpus: "1"
+
+  worker3:
+    build: ./workers/scraper
+    container_name: geolead_worker3
     restart: always
     env_file: ./workers/scraper/.env
     depends_on:
