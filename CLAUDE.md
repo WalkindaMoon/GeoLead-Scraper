@@ -29,6 +29,7 @@ A Next.js SaaS that scrapes Google Maps business data and lets customers export 
 | PayPal | Direct REST calls (Orders API v2 + webhook signature-verify API), no SDK |
 | Bangladesh payments | SSLCommerz (aggregator bundling bKash/Nagad/Rocket/local cards/mobile banking) via a thin custom REST client — not three separate direct integrations, see Phase 10.2 in `docs/architecture.md` |
 | Currency/country detection | `ip-api.com` free tier, best-effort, always overridable — never a hard gate |
+| Signup/login fraud protection | Cloudflare Turnstile (CAPTCHA, fails open if unconfigured) + a purpose-built `SecurityEvent`/`BlockedEntity` pair for rate-limiting and IP/device/email/country blocking |
 
 ## Hard constraints (do not violate)
 
@@ -41,6 +42,7 @@ A Next.js SaaS that scrapes Google Maps business data and lets customers export 
 7. **Never hardcode per-customer tier/field/limit access or pricing** — always read live from the `User.features` sub-document and `PricingTariff` collection, which the admin panel edits at runtime.
 8. **Payment webhooks must independently verify the payment with the provider before crediting anything** (Stripe signature check, PayPal's webhook-signature-verify API, SSLCommerz's val_id re-validation) — never trust a webhook body or a browser redirect alone. Crediting is done via `lib/billing/creditOrder.ts`'s `markOrderPaidAndCredit`, whose `pending`→`paid` flip is a single atomic `findOneAndUpdate` — this is what makes it safe for a webhook to fire twice (or for both the webhook and a return-URL handler, in PayPal's case) without double-crediting. Any new payment path must reuse this helper, not roll its own crediting logic.
 9. **No job may run unbounded.** Individual Playwright calls all carry their own timeouts, but a wedged Chromium process can make those never fire — observed live for 22+ hours on one job (see Phase 12 in `docs/architecture.md`), permanently occupying that worker's single concurrency slot. `jobRunner.ts`'s `withJobTimeout`/`JOB_TIMEOUT_MS` is the outer safety net; don't add a new job-execution path that bypasses it.
+10. **`/api/auth/register` and `/api/auth/login` must check `lib/security/blocklist.ts`'s `isBlocked()` before doing anything else**, and any new auto-blocking logic must go through `createBlock()` rather than writing to `BlockedEntity` directly. Auto-blocks must always carry a `durationMs` (temporary) — a permanent auto-block from one flood of attempts is itself a DoS vector against a legitimate shared IP. See Phase 13 in `docs/architecture.md`.
 
 ## How the agent team works
 

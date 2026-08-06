@@ -3,12 +3,19 @@
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ensureDeviceId } from "@/lib/security/deviceCookie";
+import TurnstileWidget from "../TurnstileWidget";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  // Step-up only: the widget stays hidden until the server tells us a
+  // solved CAPTCHA is required (3+ recent failed attempts from this
+  // IP/device) — see lib/security/rateLimit.ts's loginCaptchaRequired.
+  const [captchaRequired, setCaptchaRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -16,16 +23,18 @@ function LoginForm() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    ensureDeviceId();
 
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, captchaToken }),
       });
       const data = await res.json();
 
       if (!res.ok) {
+        if (data.captchaRequired) setCaptchaRequired(true);
         setError(data.error ?? "Login failed");
         return;
       }
@@ -70,6 +79,7 @@ function LoginForm() {
               autoComplete="current-password"
             />
           </label>
+          {captchaRequired && <TurnstileWidget onToken={setCaptchaToken} />}
           {error && <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.875rem" }}>{error}</p>}
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: 4 }}>
             {loading ? "Logging in…" : "Log in"}

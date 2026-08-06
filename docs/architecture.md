@@ -194,6 +194,23 @@ Extends the existing best-effort website-enrichment step. `workers/scraper/src/e
 
 **Not changed**: whether partial results from a job that ultimately fails should be billed — today `chargeForResults` only ever runs on the success path, so a job that fails after producing some real results (as this one did, 19 results before wedging) charges nothing. Existing behavior, not something this fix touched.
 
+## Phase 13: signup/login fraud protection (2026-08-06)
+
+Self-serve signup grants 50 free credits per account with no verification at all (flagged as a known gap back in Phase 11.1); the login route also only ever logged successes, with no visibility into or defense against brute-force/credential-stuffing activity.
+
+**What shipped:**
+- Two new models: `SecurityEvent` (every signup/login attempt — type, outcome, ip, deviceId, email, countryCode — indexed for fast rate-limit lookups) and `BlockedEntity` (the blocklist actually enforced — type `ip`/`device`/`email`/`country`, `source: "auto"|"admin"`, optional `expiresAt`).
+- `lib/security/blocklist.ts` (`isBlocked`/`createBlock`), `rateLimit.ts` (signup: 3 attempts/5min then block; login: 3 failures/15min requires a solved CAPTCHA to retry, 10 failures/15min auto-blocks), `deviceCookie.ts` (a long-lived random-UUID cookie, `geolead_device`, as the device signal), `turnstile.ts` (Cloudflare Turnstile verification, fails open if unconfigured).
+- Both `/api/auth/register` and `/api/auth/login` now check the blocklist first, before touching credentials at all.
+- New `/admin/security` page: recent signup/login events, the live blocklist with reason/source/expiry, a manual block form (any of the four types, permanent or timed), and unblock buttons.
+
+**Deliberate scope decisions:**
+- Auto-blocks are always **temporary (1 hour)** — a permanent block triggered by one flood of attempts would itself be a DoS vector against a legitimate shared IP (office NAT, campus network, etc.). Only admin-created blocks can be permanent.
+- **Country blocking is admin-managed only, never automatic** — Bangladesh is an explicit target market for this product (per the Phase 11 payment work), so an automatic geography-based rule would risk quietly turning away real customers. Reuses the same `ip-api.com` lookup already built for currency detection (Phase 11.1), so it's country-level only, not precise geolocation.
+- CAPTCHA **fails open**, not closed, when `TURNSTILE_SECRET_KEY` is unset — unlike the payment providers, registration/login are core functionality that must keep working before Turnstile is configured. Rate-limiting and blocking are independent of whether CAPTCHA is set up.
+- Device fingerprinting is a simple long-lived cookie, not a canvas/font-hash fingerprint library — the practical, standard-enough signal for this ask; combined with IP + rate-limiting + CAPTCHA it's real defense-in-depth even though any single signal alone is beatable by a determined attacker (a proper fingerprinting library is a reasonable future upgrade if abuse patterns show cookie-clearing specifically).
+- Enforcement is scoped to the two auth endpoints only, not already-authenticated requests — matches exactly what was asked; extending it further is a natural next step if needed.
+
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 
 `workers/scraper/src/models/{ScrapeJob,ScrapeResult}.ts` are hand-duplicated copies of `models/{ScrapeJob,ScrapeResult}.ts`, not imports — the worker is a separate Docker deployable whose build context (`workers/scraper/`) doesn't include the repo-root `models/` directory, and it has its own `mongoose` install. Both copies pin the same explicit `collection` name so they can never silently target different MongoDB collections, but **field changes to either schema must be applied to both files by hand**. If this becomes a real maintenance burden, the fix is a shared internal package (npm workspace) both services import — not attempted in v1 to keep the two deployables genuinely decoupled.

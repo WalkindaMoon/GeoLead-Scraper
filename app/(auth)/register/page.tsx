@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ensureDeviceId } from "@/lib/security/deviceCookie";
+import TurnstileWidget from "../TurnstileWidget";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -10,6 +12,7 @@ export default function RegisterPage() {
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -17,12 +20,13 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    ensureDeviceId();
 
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, company, email, password }),
+        body: JSON.stringify({ name, company, email, password, captchaToken }),
       });
       const data = await res.json();
 
@@ -92,6 +96,7 @@ export default function RegisterPage() {
               autoComplete="new-password"
             />
           </label>
+          <TurnstileWidget onToken={setCaptchaToken} />
           {error && <p style={{ color: "var(--danger)", margin: 0, fontSize: "0.875rem" }}>{error}</p>}
           <button type="submit" className="btn btn-primary" disabled={loading} style={{ marginTop: 4 }}>
             {loading ? "Creating account…" : "Create free account"}

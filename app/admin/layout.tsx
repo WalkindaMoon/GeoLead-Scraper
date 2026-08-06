@@ -28,6 +28,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Link href="/admin/activity">Activity</Link>
             </li>
             <li>
+              <Link href="/admin/security">Security</Link>
+            </li>
+            <li>
               <Link href="/admin/settings">Settings</Link>
             </li>
             <li className="sidebar-divider sidebar-cross-link">
