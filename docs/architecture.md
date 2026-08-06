@@ -179,6 +179,21 @@ Extends the existing best-effort website-enrichment step. `workers/scraper/src/e
 
 **Verified live**: all new routes return 200; homepage `<title>`, canonical link, and `Organization` JSON-LD all render correctly; exactly one `<h1>` on the homepage; `sitemap.xml` lists all static + FAQ routes; `robots.txt` allows the marketing pages and disallows `/admin`, `/dashboard`, `/api`.
 
+## Phase 12: wedged-browser watchdog (2026-08-06)
+
+**Report**: admin overview showed a job stuck at `status:"processing"` since the previous day, for `akash@phonate.co.uk`.
+
+**Root cause, confirmed live**: the `geolead_worker1` container (`976e85b2c0d4`) never crashed or restarted — `docker ps` showed it running continuously since before the job was even claimed. Its logs showed 61 `page.goto: Page crashed` errors over **22 straight hours** on the same job, then total silence (no log output at all in the following hour+). Every individual Playwright call already carries its own bounded timeout (`page.goto` at 30s, `waitForSelector` at 15s, etc.), but those all rely on the browser process itself still being responsive enough to honor a cancellation — a Chromium instance wedged badly enough at the OS level can make an `await` never resolve *or* reject, no matter what per-call timeout was set. There was no *outer* bound on total job runtime, so the job sat in `"processing"` indefinitely. Worse: `workers/scraper/src/concurrency.ts`'s in-process lock never released either, so that worker's single concurrency slot was unusable by anyone for the entire 22+ hours — and separately, `akash`'s own `maxConcurrentJobs:1` limit meant *they* couldn't submit any new job either, since the stuck job still counted against it.
+
+**Fix**: `workers/scraper/src/jobRunner.ts` now races each job against a hard `JOB_TIMEOUT_MS` deadline (default 20 minutes, env-overridable). On timeout the job is force-failed and, for the free tier, the browser is forcibly reclaimed:
+- The free tier now launches via `chromium.launchServer()` + `chromium.connect()` instead of plain `chromium.launch()` — a plain `Browser` has no exposed process handle at all, so there was previously no way to *forcibly* terminate a wedged instance; `BrowserServer.kill()` (SIGKILL-level, per Playwright's own docs) is what makes that possible.
+- `shutdownBrowser()` tries a graceful `browser.close()` for up to 5s, then unconditionally calls `server.kill()` regardless of whether the close succeeded — used both on normal completion and on a timeout abort, so cleanup is equally guaranteed either way.
+- The paid tier (pure HTTP, no browser) gets the same outer deadline via a simpler `withPlainTimeout`, for defense-in-depth against any other kind of hang, though nothing analogous has actually been observed there.
+
+**Immediate recovery** (done manually, live, before this fix was deployed): the stuck job was marked `failed` directly and `geolead_worker1` was restarted, which killed the wedged Chromium process and freed both the worker slot and `akash`'s per-account concurrency slot.
+
+**Not changed**: whether partial results from a job that ultimately fails should be billed — today `chargeForResults` only ever runs on the success path, so a job that fails after producing some real results (as this one did, 19 results before wedging) charges nothing. Existing behavior, not something this fix touched.
+
 ## Known limitation: duplicated ScrapeJob/ScrapeResult schemas
 
 `workers/scraper/src/models/{ScrapeJob,ScrapeResult}.ts` are hand-duplicated copies of `models/{ScrapeJob,ScrapeResult}.ts`, not imports — the worker is a separate Docker deployable whose build context (`workers/scraper/`) doesn't include the repo-root `models/` directory, and it has its own `mongoose` install. Both copies pin the same explicit `collection` name so they can never silently target different MongoDB collections, but **field changes to either schema must be applied to both files by hand**. If this becomes a real maintenance burden, the fix is a shared internal package (npm workspace) both services import — not attempted in v1 to keep the two deployables genuinely decoupled.

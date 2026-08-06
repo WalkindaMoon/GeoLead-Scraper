@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium, type Browser, type BrowserServer } from "playwright";
 import mongoose, { Types } from "mongoose";
 import ScrapeJob, { IScrapeJob } from "./models/ScrapeJob";
 import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
@@ -62,6 +62,62 @@ export async function runJob(job: IScrapeJob): Promise<void> {
   }
 }
 
+// Individual Playwright calls (page.goto, waitForSelector, etc.) all carry
+// their own bounded timeouts, but those rely on the browser process itself
+// still being responsive enough to honor a cancellation. A Chromium instance
+// that's wedged at the OS level (observed live: 61 "Page crashed" errors
+// over 22 hours on a single job, then total silence) can make an "await"
+// never resolve *or* reject, no matter what per-call timeout was set — which
+// previously left the job stuck in "processing" forever and, worse, kept
+// that worker's single concurrency slot permanently unusable. This is the
+// outer safety net: no job may run longer than this, full stop.
+const JOB_TIMEOUT_MS = Number(process.env.JOB_TIMEOUT_MS) || 20 * 60 * 1000;
+
+/**
+ * Guaranteed cleanup regardless of browser state: tries a graceful close for
+ * up to 5s, then unconditionally calls BrowserServer.kill() (SIGKILL-level,
+ * per Playwright's own docs — safe to call even after a successful close).
+ * launch()'s plain `Browser` has no exposed process handle to force-kill, so
+ * the free tier uses launchServer()+connect() specifically to get one.
+ */
+async function shutdownBrowser(browser: Browser, server: BrowserServer): Promise<void> {
+  await Promise.race([browser.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 5000))]);
+  await server.kill().catch(() => {});
+}
+
+/**
+ * Races `work` against a hard deadline. On timeout, force-reclaims the
+ * browser and rejects — `work`'s own promise is simply abandoned, since
+ * nothing can un-wedge it from here.
+ */
+async function withJobTimeout<T>(
+  work: Promise<T>,
+  browser: Browser,
+  server: BrowserServer,
+  timeoutMs: number
+): Promise<T> {
+  let timedOut = false;
+  let timer!: ReturnType<typeof setTimeout>;
+
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(
+        new Error(
+          `Job exceeded the ${Math.round(timeoutMs / 60000)}-minute maximum runtime and was aborted (likely a wedged browser)`
+        )
+      );
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+    if (timedOut) await shutdownBrowser(browser, server);
+  }
+}
+
 async function runFreeTierJob(job: IScrapeJob): Promise<number> {
   const center = job.search.center;
   if (!center) throw new Error("Job is missing a search center");
@@ -69,90 +125,123 @@ async function runFreeTierJob(job: IScrapeJob): Promise<number> {
   // Only the free tier ever launches a browser — the paid tier is pure HTTP
   // (Places API), which matters on this box's tight RAM budget.
   //
+  // launchServer()+connect() instead of plain launch(): a plain Browser has
+  // no exposed process handle, so there'd be no way to force-kill a wedged
+  // instance (see withJobTimeout) — BrowserServer.kill() is what makes that
+  // possible.
+  //
   // --disable-dev-shm-usage: defense-in-depth alongside the compose-level
   // shm_size bump. Docker's default /dev/shm is only 64MB, which Chromium's
   // renderer reliably exhausts on JS-heavy SPAs like Google Maps, crashing
   // pages mid-scrape ("Page crashed") — this makes Chromium fall back to
   // disk-backed /tmp instead of shm if shm is ever undersized again.
-  const browser = await chromium.launch({
+  const server = await chromium.launchServer({
     headless: true,
     args: ["--disable-dev-shm-usage"],
   });
+  const browser = await chromium.connect(server.wsEndpoint());
   try {
-    const page = await browser.newPage();
+    return await withJobTimeout(scrapeFreeTierListings(browser, job, center), browser, server, JOB_TIMEOUT_MS);
+  } finally {
+    await shutdownBrowser(browser, server);
+  }
+}
 
-    // Block heavy, unneeded asset types by resource type (Maps' asset URLs
-    // rarely have clean extensions, so matching on Playwright's resourceType
-    // is more reliable than a URL regex) — cuts Chromium's per-page memory
-    // footprint and page-load time; we only ever read text/attributes.
-    await page.route("**/*", (route) => {
-      const type = route.request().resourceType();
-      if (type === "image" || type === "font" || type === "media") {
-        return route.abort();
-      }
-      return route.continue();
-    });
+async function scrapeFreeTierListings(
+  browser: Browser,
+  job: IScrapeJob,
+  center: { lat: number; lng: number }
+): Promise<number> {
+  const page = await browser.newPage();
 
-    const query =
-      [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
+  // Block heavy, unneeded asset types by resource type (Maps' asset URLs
+  // rarely have clean extensions, so matching on Playwright's resourceType
+  // is more reliable than a URL regex) — cuts Chromium's per-page memory
+  // footprint and page-load time; we only ever read text/attributes.
+  await page.route("**/*", (route) => {
+    const type = route.request().resourceType();
+    if (type === "image" || type === "font" || type === "media") {
+      return route.abort();
+    }
+    return route.continue();
+  });
 
-    const listings = await searchMaps(page, {
-      query,
-      lat: center.lat,
-      lng: center.lng,
-      maxResults: job.limits.maxResults,
-    });
+  const query = [job.search.subCategory, job.search.category].filter(Boolean).join(" ") || job.search.category;
 
-    job.progress.matched = listings.length;
-    await job.save();
+  const listings = await searchMaps(page, {
+    query,
+    lat: center.lat,
+    lng: center.lng,
+    maxResults: job.limits.maxResults,
+  });
 
-    let scanned = 0;
-    let created = 0;
+  job.progress.matched = listings.length;
+  await job.save();
 
-    for (const listing of listings) {
-      try {
-        const scraped = await scrapeListing(page, listing.href);
+  let scanned = 0;
+  let created = 0;
 
-        let enrichment: IScrapeResultEnrichment = { attempted: false };
-        if (job.enrichmentRequested && scraped.website) {
-          // enrichListing never throws (see its own doc comment) — a broken
-          // enrichment attempt must never take down the parent scrape job.
-          enrichment = await enrichListing({
-            businessName: scraped.businessName,
-            website: scraped.website,
-          });
-          if (enrichment.attempted) {
-            job.progress.enriched += 1;
-          }
-        }
+  for (const listing of listings) {
+    try {
+      const scraped = await scrapeListing(page, listing.href);
 
-        await ScrapeResult.create({
-          job: job._id,
-          owner: job.owner,
-          source: "maps_scrape",
-          ...scraped,
-          enrichment,
+      let enrichment: IScrapeResultEnrichment = { attempted: false };
+      if (job.enrichmentRequested && scraped.website) {
+        // enrichListing never throws (see its own doc comment) — a broken
+        // enrichment attempt must never take down the parent scrape job.
+        enrichment = await enrichListing({
+          businessName: scraped.businessName,
+          website: scraped.website,
         });
-        created++;
-      } catch (err) {
-        // A single broken listing shouldn't fail the whole job — log and move on.
-        console.error(`Failed to scrape listing ${listing.href}:`, err);
+        if (enrichment.attempted) {
+          job.progress.enriched += 1;
+        }
       }
 
-      scanned++;
-      job.progress.scanned = scanned;
-      job.progress.percent = listings.length > 0 ? Math.round((scanned / listings.length) * 100) : 100;
-      job.resultCount = created;
-      await job.save();
+      await ScrapeResult.create({
+        job: job._id,
+        owner: job.owner,
+        source: "maps_scrape",
+        ...scraped,
+        enrichment,
+      });
+      created++;
+    } catch (err) {
+      // A single broken listing shouldn't fail the whole job — log and move on.
+      console.error(`Failed to scrape listing ${listing.href}:`, err);
     }
 
-    return created;
+    scanned++;
+    job.progress.scanned = scanned;
+    job.progress.percent = listings.length > 0 ? Math.round((scanned / listings.length) * 100) : 100;
+    job.resultCount = created;
+    await job.save();
+  }
+
+  return created;
+}
+
+/** Same deadline discipline as withJobTimeout, minus the browser cleanup — the paid tier is pure HTTP. */
+async function withPlainTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer!: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Job exceeded the ${Math.round(timeoutMs / 60000)}-minute maximum runtime and was aborted`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([work, timeout]);
   } finally {
-    await browser.close();
+    clearTimeout(timer);
   }
 }
 
 async function runPaidTierJob(job: IScrapeJob): Promise<number> {
+  return withPlainTimeout(scrapePaidTierListings(job), JOB_TIMEOUT_MS);
+}
+
+async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
   const center = job.search.center;
   if (!center) throw new Error("Job is missing a search center");
 
