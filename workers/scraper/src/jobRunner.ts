@@ -183,6 +183,12 @@ async function scrapeFreeTierListings(
   });
 
   job.progress.matched = listings.length;
+  // A search with zero matches (a real, legitimate outcome — not every
+  // category/area combination has a match) never enters the loop below, so
+  // without this the job finished "done" but visibly stuck at 0% forever
+  // (the percent line inside the loop simply never ran). Set it up front so
+  // an empty result set still reads as "completed," not "broken."
+  job.progress.percent = listings.length === 0 ? 100 : 0;
   await job.save();
 
   let scanned = 0;
@@ -220,7 +226,7 @@ async function scrapeFreeTierListings(
 
     scanned++;
     job.progress.scanned = scanned;
-    job.progress.percent = listings.length > 0 ? Math.round((scanned / listings.length) * 100) : 100;
+    job.progress.percent = Math.round((scanned / listings.length) * 100);
     job.resultCount = created;
     await job.save();
   }
@@ -263,6 +269,10 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
   });
 
   job.progress.matched = searchResults.length;
+  // Same reasoning as the free tier: a zero-match search never enters the
+  // loop below, so this has to be set up front or the job finishes "done"
+  // stuck at 0%.
+  job.progress.percent = searchResults.length === 0 ? 100 : 0;
   await job.save();
 
   let scanned = 0;
@@ -304,7 +314,7 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
 
     scanned++;
     job.progress.scanned = scanned;
-    job.progress.percent = searchResults.length > 0 ? Math.round((scanned / searchResults.length) * 100) : 100;
+    job.progress.percent = Math.round((scanned / searchResults.length) * 100);
     job.resultCount = created;
     await job.save();
   }
