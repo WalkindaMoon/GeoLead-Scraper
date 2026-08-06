@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/apiFetch";
+import { jobStatusLabel } from "@/lib/scrape/jobStatusLabel";
 
 type JobRow = {
   _id: string;
@@ -65,7 +66,7 @@ export default function JobsListPage() {
                     <span className={`badge badge-${j.tier}`}>{j.tier}</span>
                   </td>
                   <td>
-                    <span className={`badge badge-${j.status}`}>{j.status}</span>
+                    <span className={`badge badge-${j.status}`}>{jobStatusLabel(j.status)}</span>
                   </td>
                   <td>{j.progress?.percent ?? 0}%</td>
                   <td>{j.resultCount}</td>

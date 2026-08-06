@@ -59,7 +59,12 @@ const FeaturesSchema = new Schema<IUserFeatures>(
     allowedFields: { type: [String], default: [] },
     allowOwnerEnrichment: { type: Boolean, default: true },
     maxResultsPerJob: { type: Number, default: 100 },
-    maxConcurrentJobs: { type: Number, default: 1 },
+    // A 2nd job submitted while the 1st is still running is accepted and
+    // queued as "pending" (shown to the customer as "Waiting") rather than
+    // rejected outright — the existing worker poll loop's atomic claim
+    // already picks it up the moment either worker frees up, so no new
+    // queue logic was needed, just room for a 2nd job to actually exist.
+    maxConcurrentJobs: { type: Number, default: 2 },
     rateLimitJobsPerDay: { type: Number, default: 5 },
   },
   { _id: false }

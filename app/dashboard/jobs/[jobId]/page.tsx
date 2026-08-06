@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { apiFetch } from "@/lib/apiFetch";
+import { jobStatusLabel } from "@/lib/scrape/jobStatusLabel";
 
 type Job = {
   _id: string;
@@ -89,7 +90,7 @@ export default function JobDetailPage() {
 
       <div className="card" style={{ marginBottom: 20, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <span className={`badge badge-${job.status}`}>{job.status}</span>
+          <span className={`badge badge-${job.status}`}>{jobStatusLabel(job.status)}</span>
           <span className={`badge badge-${job.tier}`}>{job.tier}</span>
           <span style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
             {job.progress.scanned}/{job.progress.matched} scanned ({job.progress.percent}%)
