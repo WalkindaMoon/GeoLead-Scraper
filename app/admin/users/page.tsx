@@ -198,6 +198,7 @@ export default function AdminUsersPage() {
               <th>Free tier</th>
               <th>Paid tier</th>
               <th>Max results/job</th>
+              <th>Concurrent jobs</th>
               <th>Jobs/day</th>
               <th></th>
             </tr>
@@ -268,6 +269,19 @@ export default function AdminUsersPage() {
                     onChange={(e) =>
                       updateUser(u.id, {
                         features: { ...u.features, maxResultsPerJob: Number(e.target.value) },
+                      })
+                    }
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    min={1}
+                    style={{ width: 60 }}
+                    value={u.features.maxConcurrentJobs}
+                    onChange={(e) =>
+                      updateUser(u.id, {
+                        features: { ...u.features, maxConcurrentJobs: Number(e.target.value) },
                       })
                     }
                   />
