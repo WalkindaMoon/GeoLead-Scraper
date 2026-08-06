@@ -71,7 +71,14 @@ export async function runJob(job: IScrapeJob): Promise<void> {
 // previously left the job stuck in "processing" forever and, worse, kept
 // that worker's single concurrency slot permanently unusable. This is the
 // outer safety net: no job may run longer than this, full stop.
-const JOB_TIMEOUT_MS = Number(process.env.JOB_TIMEOUT_MS) || 20 * 60 * 1000;
+//
+// 40 minutes, not 20: a 50-result job with enrichment on genuinely needs
+// more than 20 minutes in practice — observed live, several jobs reached
+// scanned:50/50 (core scraping fully done) but were only ~40% through the
+// per-listing enrichment pass (website fetch + AI extraction) when the old
+// 20-minute ceiling cut them off. That's real, still-progressing work, not
+// a repeat of the wedged-browser case above.
+const JOB_TIMEOUT_MS = Number(process.env.JOB_TIMEOUT_MS) || 40 * 60 * 1000;
 
 /**
  * Guaranteed cleanup regardless of browser state: tries a graceful close for
