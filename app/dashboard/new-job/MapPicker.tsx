@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Circle, useMapEvents } from "react-leaflet";
+import { useEffect, useMemo } from "react";
+import { MapContainer, TileLayer, Marker, Circle, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -23,6 +23,21 @@ function ClickHandler({ onPick }: { onPick: (pos: LatLng) => void }) {
       onPick({ lat: e.latlng.lat, lng: e.latlng.lng });
     },
   });
+  return null;
+}
+
+// MapContainer's `center` prop only sets the *initial* view on mount --
+// react-leaflet doesn't re-pan the map itself when it changes later (the
+// Marker/Circle below react fine since their own `position` props are
+// live-bound, but the visible viewport isn't). Picking a new geocode
+// result updates `center` without this, and the map silently keeps
+// showing wherever it was before -- this imperatively pans/zooms it to
+// match every time `center` actually changes.
+function RecenterOnChange({ center }: { center: LatLng }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([center.lat, center.lng], map.getZoom());
+  }, [center.lat, center.lng, map]);
   return null;
 }
 
@@ -48,6 +63,7 @@ export default function MapPicker({
     <MapContainer center={[center.lat, center.lng]} zoom={13} style={{ height: 400, width: "100%" }}>
       <TileLayer url={tileUrl} attribution="&copy; OpenStreetMap contributors" />
       <ClickHandler onPick={onChange} />
+      <RecenterOnChange center={center} />
       <Marker position={[center.lat, center.lng]} icon={markerIcon} />
       <Circle center={[center.lat, center.lng]} radius={radiusMeters} />
     </MapContainer>
