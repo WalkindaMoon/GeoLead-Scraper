@@ -11,6 +11,13 @@ export interface IScrapeJobSearch {
   subCategory?: string;
   center?: { lat: number; lng: number };
   radiusMeters?: number;
+  /** Human-readable resolved place name (e.g. "Upton Park, London, England,
+   * United Kingdom") from the geocoder at job-creation time — lets customers
+   * see at a glance where a past job covered, so they can pick a new area
+   * instead of accidentally re-scraping the same one. Absent for jobs
+   * created before this field existed, or where the pin was placed by a
+   * raw map click rather than the address search box. */
+  locationLabel?: string;
 }
 
 export interface IScrapeJobProgress {
@@ -73,6 +80,7 @@ const ScrapeJobSchema = new Schema<IScrapeJob>(
         lng: Number,
       },
       radiusMeters: Number,
+      locationLabel: String,
     },
     requestedFields: { type: [String], required: true },
     enrichmentRequested: { type: Boolean, default: false },

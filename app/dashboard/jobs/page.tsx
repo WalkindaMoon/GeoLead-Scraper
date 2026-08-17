@@ -4,12 +4,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/apiFetch";
 import { jobStatusLabel } from "@/lib/scrape/jobStatusLabel";
+import { jobLocationLabel } from "@/lib/scrape/jobLocationLabel";
 
 type JobRow = {
   _id: string;
   tier: "free" | "paid";
   status: "pending" | "processing" | "done" | "failed" | "cancelled";
-  search: { category: string; subCategory?: string };
+  search: {
+    category: string;
+    subCategory?: string;
+    locationLabel?: string;
+    center?: { lat: number; lng: number };
+  };
   resultCount: number;
   progress: { percent: number };
   createdAt: string;
@@ -46,6 +52,7 @@ export default function JobsListPage() {
             <thead>
               <tr>
                 <th>Category</th>
+                <th>Location</th>
                 <th>Tier</th>
                 <th>Status</th>
                 <th>Progress</th>
@@ -62,6 +69,7 @@ export default function JobsListPage() {
                       {j.search.subCategory ? ` / ${j.search.subCategory}` : ""}
                     </Link>
                   </td>
+                  <td>{jobLocationLabel(j.search)}</td>
                   <td>
                     <span className={`badge badge-${j.tier}`}>{j.tier}</span>
                   </td>

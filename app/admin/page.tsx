@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiFetch";
+import { jobLocationLabel } from "@/lib/scrape/jobLocationLabel";
 
 type Overview = {
   customers: { total: number; active: number; new7d: number };
@@ -15,7 +16,12 @@ type Overview = {
     status: string;
     tier: "free" | "paid";
     resultCount: number;
-    search: { category: string; subCategory?: string };
+    search: {
+      category: string;
+      subCategory?: string;
+      locationLabel?: string;
+      center?: { lat: number; lng: number };
+    };
     owner?: { email?: string };
     createdAt: string;
   }[];
@@ -116,6 +122,7 @@ export default function AdminOverviewPage() {
                   <tr>
                     <th>Customer</th>
                     <th>Category</th>
+                    <th>Location</th>
                     <th>Status</th>
                     <th>Results</th>
                     <th>When</th>
@@ -129,6 +136,7 @@ export default function AdminOverviewPage() {
                         {j.search.category}
                         {j.search.subCategory ? ` / ${j.search.subCategory}` : ""}
                       </td>
+                      <td>{jobLocationLabel(j.search)}</td>
                       <td>
                         <span className={`badge badge-${j.status}`}>{j.status}</span>
                       </td>

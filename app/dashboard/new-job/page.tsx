@@ -189,7 +189,14 @@ export default function NewJobPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tier,
-          search: { mode: "area", category, subCategory: subCategory || undefined, center, radiusMeters },
+          search: {
+            mode: "area",
+            category,
+            subCategory: subCategory || undefined,
+            center,
+            radiusMeters,
+            locationLabel: selectedDisplayName ?? undefined,
+          },
           requestedFields: selectedFields,
           enrichmentRequested,
           maxResults,

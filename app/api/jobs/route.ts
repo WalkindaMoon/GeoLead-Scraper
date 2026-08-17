@@ -151,6 +151,8 @@ export async function POST(req: NextRequest) {
         subCategory: typeof search.subCategory === "string" ? search.subCategory : undefined,
         center,
         radiusMeters,
+        locationLabel:
+          typeof search.locationLabel === "string" ? search.locationLabel.slice(0, 300) : undefined,
       },
       requestedFields,
       enrichmentRequested,
