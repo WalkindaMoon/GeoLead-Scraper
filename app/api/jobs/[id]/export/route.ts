@@ -22,8 +22,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const nodeStream =
       format === "xlsx"
-        ? streamResultsAsXlsx(id, job.requestedFields, job.enrichmentRequested)
-        : streamResultsAsCsv(id, job.requestedFields, job.enrichmentRequested);
+        ? streamResultsAsXlsx({ job: id }, job.requestedFields, job.enrichmentRequested)
+        : streamResultsAsCsv({ job: id }, job.requestedFields, job.enrichmentRequested);
 
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
     const filename = `geolead-${id}-results.${format}`;

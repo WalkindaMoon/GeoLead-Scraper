@@ -1,6 +1,6 @@
 import type { HydratedDocument } from "mongoose";
 import type { IScrapeResult } from "@/models/ScrapeResult";
-import { ALL_SCRAPE_FIELDS, FIELD_LABELS, type ScrapeField } from "@/lib/scrape/fields";
+import { ALL_SCRAPE_FIELDS, FIELD_LABELS, ALL_DERIVED_FIELDS, DERIVED_FIELD_LABELS, type ScrapeField } from "@/lib/scrape/fields";
 
 export type ExportColumn = { key: string; header: string };
 
@@ -10,10 +10,24 @@ export type ExportColumn = { key: string; header: string };
  * enrichment columns, when present, are appended last and always carry
  * "(Best-Effort)" in the header — never let them read as equivalent in
  * reliability to the core scraped fields. See CLAUDE.md's two-tier note.
+ *
+ * `includeDerivedFields` is only ever true for the admin cross-customer
+ * leads export, which is job-agnostic and always shows the full derived
+ * road/city/postcode/subcontinentalGrocery set (see
+ * app/api/admin/leads/export/route.ts) — the per-job customer export never
+ * passes this, so its columns are unaffected.
  */
-export function buildExportColumns(requestedFields: string[], enrichmentRequested: boolean): ExportColumn[] {
+export function buildExportColumns(
+  requestedFields: string[],
+  enrichmentRequested: boolean,
+  includeDerivedFields = false
+): ExportColumn[] {
   const fields = ALL_SCRAPE_FIELDS.filter((f) => requestedFields.includes(f));
   const columns: ExportColumn[] = fields.map((f) => ({ key: f, header: FIELD_LABELS[f] }));
+
+  if (includeDerivedFields) {
+    columns.push(...ALL_DERIVED_FIELDS.map((f) => ({ key: f, header: DERIVED_FIELD_LABELS[f] })));
+  }
 
   if (enrichmentRequested) {
     columns.push(
@@ -102,6 +116,18 @@ export function buildExportRow(
         break;
       case "enrichment.confidence":
         value = result.enrichment?.confidence ?? "";
+        break;
+      case "road":
+        value = result.road ?? "";
+        break;
+      case "city":
+        value = result.city ?? "";
+        break;
+      case "postcode":
+        value = result.postcode ?? "";
+        break;
+      case "subcontinentalGrocery":
+        value = result.subcontinentalGrocery ? "Yes" : "No";
         break;
       default:
         value = coreFieldValue(result, col.key as ScrapeField);

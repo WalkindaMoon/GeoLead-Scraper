@@ -22,6 +22,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Link href="/admin/users">Users</Link>
             </li>
             <li>
+              <Link href="/admin/leads">Scraped Leads</Link>
+            </li>
+            <li>
               <Link href="/admin/pricing">Pricing</Link>
             </li>
             <li>

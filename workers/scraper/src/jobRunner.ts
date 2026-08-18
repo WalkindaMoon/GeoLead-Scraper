@@ -5,6 +5,7 @@ import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
 import { enrichListing } from "./enrichment/enrichListing";
+import { parseUkAddress, classifySubcontinentalGrocery } from "./enrichment/leadClassification";
 import { searchPlacesText } from "./places/textSearch";
 import { getPlaceDetails } from "./places/placeDetails";
 import { deductCredits } from "./credits";
@@ -211,11 +212,15 @@ async function scrapeFreeTierListings(
         }
       }
 
+      const parsedAddress = parseUkAddress(scraped.address);
       await ScrapeResult.create({
         job: job._id,
         owner: job.owner,
         source: "maps_scrape",
         ...scraped,
+        ...parsedAddress,
+        subcontinentalGrocery: classifySubcontinentalGrocery(scraped.category, scraped.businessName),
+        addressParsedAt: new Date(),
         enrichment,
       });
       created++;
@@ -290,6 +295,7 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
         }
       }
 
+      const parsedAddress = parseUkAddress(details.address);
       await ScrapeResult.create({
         job: job._id,
         owner: job.owner,
@@ -305,6 +311,9 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
         location: details.location,
         googleMapsUrl: details.googleMapsUrl,
         placeId: details.placeId,
+        ...parsedAddress,
+        subcontinentalGrocery: classifySubcontinentalGrocery(details.category, details.businessName),
+        addressParsedAt: new Date(),
         enrichment,
       });
       created++;

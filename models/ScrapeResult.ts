@@ -51,6 +51,17 @@ export interface IScrapeResult extends Document {
   googleMapsUrl?: string;
   placeId?: string;
 
+  // Derived from `address` (road/city/postcode) and from `category`+
+  // `businessName` (subcontinentalGrocery) -- see lib/scrape/leadEnrichment.ts.
+  // `addressParsedAt` is a deliberate marker (not inferred from the other
+  // fields being set) so a backfill pass can tell "not yet processed" apart
+  // from "processed, but this address had no parseable UK postcode."
+  road?: string;
+  city?: string;
+  postcode?: string;
+  subcontinentalGrocery?: boolean;
+  addressParsedAt?: Date;
+
   enrichment: IScrapeResultEnrichment;
   raw?: unknown;
 
@@ -76,6 +87,12 @@ const ScrapeResultSchema = new Schema<IScrapeResult>(
     location: { lat: Number, lng: Number },
     googleMapsUrl: String,
     placeId: String,
+
+    road: String,
+    city: String,
+    postcode: String,
+    subcontinentalGrocery: Boolean,
+    addressParsedAt: Date,
 
     enrichment: {
       attempted: { type: Boolean, default: false },
@@ -103,6 +120,13 @@ const ScrapeResultSchema = new Schema<IScrapeResult>(
   },
   { timestamps: true, collection: "scraperesults" }
 );
+
+// Support the admin "Scraped Leads" list/filter/export view (see
+// app/api/admin/leads/) -- category/subcontinental/city filters on this
+// collection had no supporting indexes before, meaning full collection scans.
+ScrapeResultSchema.index({ owner: 1, category: 1, createdAt: -1 });
+ScrapeResultSchema.index({ subcontinentalGrocery: 1 });
+ScrapeResultSchema.index({ city: 1 });
 
 const ScrapeResult =
   (models.ScrapeResult as Model<IScrapeResult>) || model<IScrapeResult>("ScrapeResult", ScrapeResultSchema);
