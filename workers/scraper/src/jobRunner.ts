@@ -5,7 +5,7 @@ import ScrapeResult, { IScrapeResultEnrichment } from "./models/ScrapeResult";
 import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
 import { enrichListing } from "./enrichment/enrichListing";
-import { parseUkAddress, classifySubcontinentalGrocery } from "./enrichment/leadClassification";
+import { parseUkAddress, classifySubcontinentalBusiness } from "./enrichment/leadClassification";
 import { searchPlacesText } from "./places/textSearch";
 import { getPlaceDetails } from "./places/placeDetails";
 import { deductCredits } from "./credits";
@@ -219,7 +219,7 @@ async function scrapeFreeTierListings(
         source: "maps_scrape",
         ...scraped,
         ...parsedAddress,
-        subcontinentalGrocery: classifySubcontinentalGrocery(scraped.category, scraped.businessName),
+        subcontinentalGrocery: classifySubcontinentalBusiness(scraped.category, scraped.businessName),
         addressParsedAt: new Date(),
         enrichment,
       });
@@ -312,7 +312,7 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
         googleMapsUrl: details.googleMapsUrl,
         placeId: details.placeId,
         ...parsedAddress,
-        subcontinentalGrocery: classifySubcontinentalGrocery(details.category, details.businessName),
+        subcontinentalGrocery: classifySubcontinentalBusiness(details.category, details.businessName),
         addressParsedAt: new Date(),
         enrichment,
       });

@@ -12,7 +12,7 @@ config({ path: ".env.local" });
 import mongoose, { Types, type AnyBulkWriteOperation } from "mongoose";
 import { connectDB } from "../lib/db";
 import ScrapeResult, { type IScrapeResult } from "../models/ScrapeResult";
-import { parseUkAddress, classifySubcontinentalGrocery } from "../lib/scrape/leadEnrichment";
+import { parseUkAddress, classifySubcontinentalBusiness } from "../lib/scrape/leadEnrichment";
 
 const BATCH_SIZE = 500;
 const DRY_RUN = process.env.DRY_RUN === "1";
@@ -44,7 +44,7 @@ async function main() {
   for await (const doc of cursor) {
     scanned++;
     const parsed = parseUkAddress(doc.address);
-    const subcontinentalGrocery = classifySubcontinentalGrocery(doc.category, doc.businessName);
+    const subcontinentalGrocery = classifySubcontinentalBusiness(doc.category, doc.businessName);
     if (subcontinentalGrocery) subcontinentalCount++;
 
     if (doc.address && !parsed.postcode) {

@@ -27,9 +27,17 @@ type Filters = {
   city: string;
   category: string;
   subcontinental: "" | "true" | "false";
+  keyword: string;
 };
 
-const EMPTY_FILTERS: Filters = { address: "", road: "", city: "", category: "", subcontinental: "" };
+const EMPTY_FILTERS: Filters = {
+  address: "",
+  road: "",
+  city: "",
+  category: "",
+  subcontinental: "",
+  keyword: "",
+};
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -84,6 +92,7 @@ export default function AdminLeadsPage() {
       if (appliedFilters.city) params.set("city", appliedFilters.city);
       if (appliedFilters.category) params.set("category", appliedFilters.category);
       if (appliedFilters.subcontinental) params.set("subcontinental", appliedFilters.subcontinental);
+      if (appliedFilters.keyword) params.set("keyword", appliedFilters.keyword);
 
       const res = await apiFetch(`/api/admin/leads?${params.toString()}`);
       const data = await res.json();
@@ -167,6 +176,7 @@ export default function AdminLeadsPage() {
             city: appliedFilters.city || undefined,
             category: appliedFilters.category || undefined,
             subcontinental: appliedFilters.subcontinental || undefined,
+            keyword: appliedFilters.keyword || undefined,
           },
         }),
       });
@@ -215,7 +225,7 @@ export default function AdminLeadsPage() {
           </datalist>
         </label>
         <label className="field" style={{ minWidth: 180 }}>
-          Category
+          Category (exact)
           <select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}>
             <option value="">All categories</option>
             {categories.map((c) => (
@@ -225,14 +235,22 @@ export default function AdminLeadsPage() {
             ))}
           </select>
         </label>
+        <label className="field" style={{ minWidth: 220 }}>
+          Keyword (category or business name)
+          <input
+            value={filters.keyword}
+            onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
+            placeholder="e.g. grocery, restaurant, halal…"
+          />
+        </label>
         <label className="field" style={{ minWidth: 200 }}>
-          Sub-continental grocery?
+          Sub-continental business?
           <select
             value={filters.subcontinental}
             onChange={(e) => setFilters({ ...filters, subcontinental: e.target.value as Filters["subcontinental"] })}
           >
             <option value="">All</option>
-            <option value="true">Sub-continental grocery only</option>
+            <option value="true">Sub-continental business only</option>
             <option value="false">Non-subcontinental only</option>
           </select>
         </label>
@@ -289,7 +307,7 @@ export default function AdminLeadsPage() {
                 </th>
                 <th>Business</th>
                 <th>Category</th>
-                <th>Sub-continental?</th>
+                <th>Sub-continental Business?</th>
                 <th>Road</th>
                 <th>City</th>
                 <th>State (Postcode)</th>

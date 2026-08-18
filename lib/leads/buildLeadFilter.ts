@@ -9,6 +9,12 @@ export interface LeadFilterParams {
   category?: string;
   subcontinental?: "true" | "false";
   owner?: string;
+  // Free-text, partial-match search across category + business name --
+  // lets e.g. "grocery" find every category containing that word (Indian
+  // Grocery Shop, Wholesale grocer, Grocery delivery service, ...) without
+  // needing an exact category value, per user feedback that the category
+  // dropdown has no single "Grocery" entry.
+  keyword?: string;
 }
 
 function escapeRegExp(value: string): string {
@@ -41,6 +47,11 @@ export function buildLeadFilter(params: LeadFilterParams): QueryFilter<IScrapeRe
     filter.owner = new Types.ObjectId(params.owner);
   }
 
+  if (params.keyword) {
+    const re = { $regex: escapeRegExp(params.keyword), $options: "i" };
+    filter.$or = [{ category: re }, { businessName: re }];
+  }
+
   return filter;
 }
 
@@ -53,5 +64,6 @@ export function parseLeadFilterParams(searchParams: URLSearchParams): LeadFilter
     category: searchParams.get("category") ?? undefined,
     subcontinental: subcontinental === "true" || subcontinental === "false" ? subcontinental : undefined,
     owner: searchParams.get("owner") ?? undefined,
+    keyword: searchParams.get("keyword") ?? undefined,
   };
 }

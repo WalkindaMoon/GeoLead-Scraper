@@ -54,9 +54,14 @@ export type DerivedField = "road" | "city" | "postcode" | "subcontinentalGrocery
 
 export const ALL_DERIVED_FIELDS: DerivedField[] = ["road", "city", "postcode", "subcontinentalGrocery"];
 
+// The field/type name "subcontinentalGrocery" is historical -- the
+// classification itself (lib/scrape/leadEnrichment.ts's
+// classifySubcontinentalBusiness) now covers ANY South Asian-run business,
+// not just groceries, per user feedback. Kept the DB field/type name as-is
+// to avoid an unnecessary schema rename; only the user-facing label changed.
 export const DERIVED_FIELD_LABELS: Record<DerivedField, string> = {
   road: "Road",
   city: "City",
   postcode: "State (Postcode)",
-  subcontinentalGrocery: "Sub-continental Grocery?",
+  subcontinentalGrocery: "Sub-continental Business?",
 };

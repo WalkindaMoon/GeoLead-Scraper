@@ -3,8 +3,8 @@
 // in sync by hand.
 //
 // Derives road/city/postcode from a Google-Maps-formatted UK address string,
-// and a best-effort "is this an Indian/Pakistani/Bangladeshi grocery
-// business?" classification from category + business name.
+// and a best-effort "is this an Indian/Pakistani/Bangladeshi business?"
+// classification from category + business name.
 
 export interface ParsedAddress {
   road?: string;
@@ -33,40 +33,23 @@ export function parseUkAddress(address?: string): ParsedAddress {
   return { road, city, postcode };
 }
 
-// Categories where Google's own label is too generic on its own (e.g. plain
-// "Supermarket") to say anything about ethnic focus -- fall back to scanning
-// the business name for South Asian community cues in these cases only.
-const GROCERY_CATEGORIES = new Set([
-  "supermarket",
-  "convenience store",
-  "grocery delivery service",
-  "off licence",
-  "wholesale grocer",
-  "greengrocer",
-  "organic food shop",
-  "fruit and vegetable shop",
-  "market",
-  "shop",
-  "gourmet grocery shop",
-  "asian grocery shop",
-  "indian grocery shop",
-  "chinese supermarket",
-]);
-
-// Categories where Google's own label already says so directly.
+// Categories where Google's own label already says so directly (not
+// restricted to grocery -- e.g. "Indian Restaurant" counts too).
 const DIRECT_CATEGORY_RE = /indian|pakistani|bangladeshi|bengali/i;
 
 const NAME_KEYWORD_RE =
   /\b(halal|desi|bangla|bengali|indian|pakistani|punjab\w*|sylhet|dhaka|karachi|lahore|kashmir\w*|gujarat\w*|hindustan|bharat|masala|tandoor\w*|south\s*asian|asian\s*food)\b/i;
 
-// Known limitation: this undercounts real South Asian-run shops that use
-// generic English names with no textual signal at all (e.g. "Buy Foods
-// Supermarket") -- there's no reliable way to catch those from category+name
-// text alone. What this function DOES mark should be accurate; it just won't
-// catch everything.
-export function classifySubcontinentalGrocery(category?: string, businessName?: string): boolean {
+// Any business category, not just grocery -- a South Asian name signal on a
+// restaurant/travel agent/shop etc. counts the same as it would on a grocery
+// store. Known limitation: this undercounts real South Asian-run businesses
+// that use generic English names with no textual signal at all (e.g. "Buy
+// Foods Supermarket") -- there's no reliable way to catch those from
+// category+name text alone. What this function DOES mark should be
+// accurate; it just won't catch everything.
+export function classifySubcontinentalBusiness(category?: string, businessName?: string): boolean {
   const cat = (category ?? "").toLowerCase().trim();
   if (DIRECT_CATEGORY_RE.test(cat)) return true;
-  if (GROCERY_CATEGORIES.has(cat) && NAME_KEYWORD_RE.test(businessName ?? "")) return true;
+  if (NAME_KEYWORD_RE.test(businessName ?? "")) return true;
   return false;
 }
