@@ -15,7 +15,10 @@ export type ExportColumn = { key: string; header: string };
  * leads export, which is job-agnostic and always shows the full derived
  * road/city/postcode/subcontinentalGrocery set (see
  * app/api/admin/leads/export/route.ts) — the per-job customer export never
- * passes this, so its columns are unaffected.
+ * passes this, so its columns are unaffected. `serialNumber` is prepended
+ * as the very first column, before the core scraped fields — per user
+ * request, it needs to be the leftmost column so it reads as a literal
+ * row-number reference when scanning the sheet.
  */
 export function buildExportColumns(
   requestedFields: string[],
@@ -26,6 +29,7 @@ export function buildExportColumns(
   const columns: ExportColumn[] = fields.map((f) => ({ key: f, header: FIELD_LABELS[f] }));
 
   if (includeDerivedFields) {
+    columns.unshift({ key: "serialNumber", header: "Serial" });
     columns.push(...ALL_DERIVED_FIELDS.map((f) => ({ key: f, header: DERIVED_FIELD_LABELS[f] })));
   }
 
@@ -128,6 +132,9 @@ export function buildExportRow(
         break;
       case "subcontinentalGrocery":
         value = result.subcontinentalGrocery ? "Yes" : "No";
+        break;
+      case "serialNumber":
+        value = result.serialNumber != null ? String(result.serialNumber) : "";
         break;
       default:
         value = coreFieldValue(result, col.key as ScrapeField);

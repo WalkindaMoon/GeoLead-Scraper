@@ -6,6 +6,7 @@ import { searchMaps } from "./maps/searchMaps";
 import { scrapeListing } from "./maps/scrapeListing";
 import { enrichListing } from "./enrichment/enrichListing";
 import { parseUkAddress, classifySubcontinentalBusiness } from "./enrichment/leadClassification";
+import { nextSerialNumber } from "./enrichment/nextSerialNumber";
 import { searchPlacesText } from "./places/textSearch";
 import { getPlaceDetails } from "./places/placeDetails";
 import { deductCredits } from "./credits";
@@ -217,6 +218,7 @@ async function scrapeFreeTierListings(
         job: job._id,
         owner: job.owner,
         source: "maps_scrape",
+        serialNumber: await nextSerialNumber(),
         ...scraped,
         ...parsedAddress,
         subcontinentalGrocery: classifySubcontinentalBusiness(scraped.category, scraped.businessName),
@@ -300,6 +302,7 @@ async function scrapePaidTierListings(job: IScrapeJob): Promise<number> {
         job: job._id,
         owner: job.owner,
         source: "places_api",
+        serialNumber: await nextSerialNumber(),
         businessName: details.businessName,
         category: details.category,
         address: details.address,

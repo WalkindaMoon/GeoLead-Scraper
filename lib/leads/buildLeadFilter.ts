@@ -15,6 +15,12 @@ export interface LeadFilterParams {
   // needing an exact category value, per user feedback that the category
   // dropdown has no single "Grocery" entry.
   keyword?: string;
+  // Inclusive range over the permanent serialNumber (see models/ScrapeResult.ts)
+  // -- lets an admin re-download only leads scraped since a prior export
+  // (e.g. "serialFrom=3342" after having already downloaded 1-3341) without
+  // re-pulling duplicates.
+  serialFrom?: number;
+  serialTo?: number;
 }
 
 function escapeRegExp(value: string): string {
@@ -52,11 +58,22 @@ export function buildLeadFilter(params: LeadFilterParams): QueryFilter<IScrapeRe
     filter.$or = [{ category: re }, { businessName: re }];
   }
 
+  if (params.serialFrom != null || params.serialTo != null) {
+    filter.serialNumber = {
+      ...(params.serialFrom != null ? { $gte: params.serialFrom } : {}),
+      ...(params.serialTo != null ? { $lte: params.serialTo } : {}),
+    };
+  }
+
   return filter;
 }
 
 export function parseLeadFilterParams(searchParams: URLSearchParams): LeadFilterParams {
   const subcontinental = searchParams.get("subcontinental");
+  const serialFromRaw = searchParams.get("serialFrom");
+  const serialToRaw = searchParams.get("serialTo");
+  const serialFrom = serialFromRaw != null && serialFromRaw !== "" ? Number(serialFromRaw) : undefined;
+  const serialTo = serialToRaw != null && serialToRaw !== "" ? Number(serialToRaw) : undefined;
   return {
     address: searchParams.get("address") ?? undefined,
     road: searchParams.get("road") ?? undefined,
@@ -65,5 +82,7 @@ export function parseLeadFilterParams(searchParams: URLSearchParams): LeadFilter
     subcontinental: subcontinental === "true" || subcontinental === "false" ? subcontinental : undefined,
     owner: searchParams.get("owner") ?? undefined,
     keyword: searchParams.get("keyword") ?? undefined,
+    serialFrom: serialFrom != null && !Number.isNaN(serialFrom) ? serialFrom : undefined,
+    serialTo: serialTo != null && !Number.isNaN(serialTo) ? serialTo : undefined,
   };
 }

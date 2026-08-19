@@ -38,6 +38,16 @@ export interface IScrapeResult extends Document {
   owner: Types.ObjectId;
   source: ResultSource;
 
+  // Global, permanent, sequential (1, 2, 3, ...) across ALL customers'
+  // leads, assigned once at creation and never reassigned -- lets the admin
+  // "Scraped Leads" view filter/export by range (e.g. "give me everything
+  // after serial 3341") to pull only leads scraped since a prior download,
+  // without duplicates. Assigned atomically via lib/scrape/nextSerialNumber.ts
+  // (a Counter document, since Mongo has no native auto-increment) -- never
+  // set this by hand or by counting existing docs, that races under the 3
+  // concurrent worker containers.
+  serialNumber: number;
+
   businessName?: string;
   category?: string;
   address?: string;
@@ -74,6 +84,8 @@ const ScrapeResultSchema = new Schema<IScrapeResult>(
     job: { type: Schema.Types.ObjectId, ref: "ScrapeJob", required: true, index: true },
     owner: { type: Schema.Types.ObjectId, ref: "User", index: true },
     source: { type: String, enum: ["maps_scrape", "places_api"], required: true },
+
+    serialNumber: { type: Number, unique: true, sparse: true },
 
     businessName: String,
     category: String,

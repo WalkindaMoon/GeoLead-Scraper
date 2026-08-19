@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
             { $unwind: { path: "$ownerInfo", preserveNullAndEmptyArrays: true } },
             {
               $project: {
+                serialNumber: 1,
                 businessName: 1,
                 category: 1,
                 address: 1,

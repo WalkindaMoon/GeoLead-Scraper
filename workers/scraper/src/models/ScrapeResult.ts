@@ -36,6 +36,12 @@ export interface IScrapeResult extends Document {
   owner: Types.ObjectId;
   source: ResultSource;
 
+  // Global, permanent, sequential (1, 2, 3, ...) across ALL customers'
+  // leads, assigned once at creation and never reassigned -- see the header
+  // comment in ../../../../models/ScrapeResult.ts for the full rationale.
+  // Assigned atomically via ./enrichment/nextSerialNumber.ts.
+  serialNumber: number;
+
   businessName?: string;
   category?: string;
   address?: string;
@@ -73,6 +79,8 @@ const ScrapeResultSchema = new Schema<IScrapeResult>(
     job: { type: Schema.Types.ObjectId, ref: "ScrapeJob", required: true, index: true },
     owner: { type: Schema.Types.ObjectId, ref: "User", index: true },
     source: { type: String, enum: ["maps_scrape", "places_api"], required: true },
+
+    serialNumber: { type: Number, unique: true, sparse: true },
 
     businessName: String,
     category: String,

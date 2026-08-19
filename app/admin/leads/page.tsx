@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/apiFetch";
 
 type LeadRow = {
   _id: string;
+  serialNumber?: number;
   businessName?: string;
   category?: string;
   address?: string;
@@ -28,6 +29,8 @@ type Filters = {
   category: string;
   subcontinental: "" | "true" | "false";
   keyword: string;
+  serialFrom: string;
+  serialTo: string;
 };
 
 const EMPTY_FILTERS: Filters = {
@@ -37,6 +40,8 @@ const EMPTY_FILTERS: Filters = {
   category: "",
   subcontinental: "",
   keyword: "",
+  serialFrom: "",
+  serialTo: "",
 };
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 
@@ -93,6 +98,8 @@ export default function AdminLeadsPage() {
       if (appliedFilters.category) params.set("category", appliedFilters.category);
       if (appliedFilters.subcontinental) params.set("subcontinental", appliedFilters.subcontinental);
       if (appliedFilters.keyword) params.set("keyword", appliedFilters.keyword);
+      if (appliedFilters.serialFrom) params.set("serialFrom", appliedFilters.serialFrom);
+      if (appliedFilters.serialTo) params.set("serialTo", appliedFilters.serialTo);
 
       const res = await apiFetch(`/api/admin/leads?${params.toString()}`);
       const data = await res.json();
@@ -177,6 +184,8 @@ export default function AdminLeadsPage() {
             category: appliedFilters.category || undefined,
             subcontinental: appliedFilters.subcontinental || undefined,
             keyword: appliedFilters.keyword || undefined,
+            serialFrom: appliedFilters.serialFrom ? Number(appliedFilters.serialFrom) : undefined,
+            serialTo: appliedFilters.serialTo ? Number(appliedFilters.serialTo) : undefined,
           },
         }),
       });
@@ -199,6 +208,26 @@ export default function AdminLeadsPage() {
       </p>
 
       <div className="card" style={{ marginBottom: 16, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+        <label className="field" style={{ minWidth: 100 }}>
+          Serial from
+          <input
+            type="number"
+            min={1}
+            value={filters.serialFrom}
+            onChange={(e) => setFilters({ ...filters, serialFrom: e.target.value })}
+            placeholder="e.g. 3342"
+          />
+        </label>
+        <label className="field" style={{ minWidth: 100 }}>
+          Serial to
+          <input
+            type="number"
+            min={1}
+            value={filters.serialTo}
+            onChange={(e) => setFilters({ ...filters, serialTo: e.target.value })}
+            placeholder="optional"
+          />
+        </label>
         <label className="field" style={{ minWidth: 160 }}>
           Address
           <input
@@ -305,6 +334,7 @@ export default function AdminLeadsPage() {
                 <th>
                   <input type="checkbox" checked={allOnPageSelected} onChange={() => (allOnPageSelected ? clearSelection() : selectAllOnPage())} />
                 </th>
+                <th>Serial</th>
                 <th>Business</th>
                 <th>Category</th>
                 <th>Sub-continental Business?</th>
@@ -322,6 +352,7 @@ export default function AdminLeadsPage() {
                   <td>
                     <input type="checkbox" checked={selectedIds.has(l._id)} onChange={() => toggleRow(l._id)} />
                   </td>
+                  <td>{l.serialNumber ?? "—"}</td>
                   <td>{l.businessName ?? "—"}</td>
                   <td>{l.category ?? "—"}</td>
                   <td>{l.subcontinentalGrocery ? "Yes" : "No"}</td>
@@ -335,7 +366,7 @@ export default function AdminLeadsPage() {
               ))}
               {leads.length === 0 && (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: "center", color: "var(--text-muted)" }}>
+                  <td colSpan={11} style={{ textAlign: "center", color: "var(--text-muted)" }}>
                     No leads match the current filters.
                   </td>
                 </tr>
