@@ -56,7 +56,7 @@ export default function BuyCredits() {
         setStartingProvider(null);
         return;
       }
-      window.location.href = data.redirectUrl;
+      window.location.assign(data.redirectUrl);
     } catch {
       setError("Something went wrong — please try again.");
       setStartingProvider(null);

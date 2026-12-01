@@ -1,11 +1,11 @@
 # Deployment (VPS)
 
-Target: 77.68.99.145, alongside the existing n8n + Phonate Docker stack, reverse-proxied by native nginx.
+Target: the shared production VPS (host and SSH access are provided separately by the project owner — never commit them), running alongside other Docker services and reverse-proxied by native nginx.
 
 ## Ports
 
 - Web app: `127.0.0.1:3003` (3000-3002, 5432, 5678, 6379, 8080, 9000, 27017, 3306 are already taken by other services on this host — do not reuse).
-- Mongo: new container `geolead_mongo`, its own volume, **not** the existing `sim_mongo`.
+- Mongo: new container `geolead_mongo`, its own volume, **not** any existing database container on the host.
 
 ## Before deploying
 
